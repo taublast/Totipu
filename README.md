@@ -70,3 +70,11 @@ Opening any language URL selects that language. Choosing System in settings open
 Nunito (weight 850) is embedded for offline play. Google Fonts sources and SIL Open Font Licenses are documented in fonts/lobster-OFL.txt and fonts/nunito-OFL.txt.
 
 DrawnUI uses Skia runtime effects in src/sky.sksl, src/orbit.sksl and src/reward.sksl. While playing, water and wheel animate continuously. Above lake horizon, only successful answers and level completion trigger motion. Disable Animations in settings to stop all effects.
+
+## Hire Me
+
+Need an app like this? Building cross-platform apps for desktop, mobile and web. **[Contact](https://taublast.github.io/about/)**
+
+## License
+
+MIT, see [LICENSE](LICENSE).

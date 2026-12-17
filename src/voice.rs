@@ -3,35 +3,53 @@ use std::f32::consts::TAU;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Call {
     Curious,
-    Purr,
+    Peep,
     Chirp,
     Hop,
     Celebrate,
 }
 
-// Duration in ms, starting pitch, pitch at crest, ending pitch, volume.
-type Coo = (u32, f32, f32, f32, f32);
+// Length and following pause in ms, four pitch landmarks in Hz, relative gain.
+type Note = (u32, u32, [f32; 4], f32);
 impl Call {
-    fn sounds(self) -> &'static [Coo] {
+    fn sounds(self) -> &'static [Note] {
         match self {
-            Self::Curious => &[(105, 315., 420., 365., 0.56), (204, 365., 535., 485., 0.77)],
-            Self::Purr => &[(288, 320., 368., 244., 0.72)],
-            Self::Chirp => &[(94, 398., 595., 532., 0.72), (165, 490., 732., 537., 0.85)],
-            Self::Hop => &[(155, 389., 635., 460., 0.82), (95, 494., 610., 522., 0.55)],
+            Self::Curious => &[
+                (62, 38, [2260., 2580., 1910., 1550.], 0.51),
+                (133, 0, [1490., 1840., 2040., 2930.], 0.76),
+            ],
+            Self::Peep => &[
+                (111, 23, [1560., 2450., 1940., 1320.], 0.74),
+                (46, 0, [1740., 1910., 1660., 1510.], 0.38),
+            ],
+            Self::Chirp => &[
+                (78, 24, [1500., 2330., 2520., 1900.], 0.69),
+                (123, 0, [1910., 3020., 2960., 2140.], 0.78),
+            ],
+            Self::Hop => &[
+                (48, 17, [2610., 2810., 2010., 1650.], 0.57),
+                (52, 24, [2750., 2960., 2170., 1880.], 0.62),
+                (106, 0, [1600., 1850., 2650., 3120.], 0.75),
+            ],
             Self::Celebrate => &[
-                (93, 370., 512., 469., 0.68),
-                (105, 484., 635., 581., 0.77),
-                (283, 530., 745., 425., 0.86),
+                (89, 29, [1340., 2110., 2270., 1690.], 0.73),
+                (102, 26, [1720., 2760., 2620., 1940.], 0.79),
+                (43, 12, [2940., 3260., 2450., 2090.], 0.54),
+                (39, 9, [3120., 3330., 2520., 2220.], 0.51),
+                (124, 0, [2190., 3020., 2690., 1700.], 0.76),
             ],
         }
     }
 
     pub fn mouth(self, mut ms: f32) -> f32 {
-        for &(duration, _, _, _, volume) in self.sounds() {
+        for &(duration, pause, _, volume) in self.sounds() {
             if ms < duration as f32 {
                 return envelope(ms / duration as f32) * volume;
             }
-            ms -= duration as f32;
+            ms -= (duration + pause) as f32;
+            if ms < 0. {
+                return 0.;
+            }
         }
         0.
     }
@@ -42,42 +60,42 @@ fn envelope(t: f32) -> f32 {
         let x = x.clamp(0., 1.);
         x * x * (3. - 2. * x)
     };
-    smooth(t / 0.24) * smooth((1. - t) / 0.56)
+    smooth(t / 0.16) * smooth((1. - t) / 0.41)
 }
 
 #[cfg(any(windows, test, target_os = "emscripten", target_os = "android"))]
 fn phrase(call: Call) -> Vec<u8> {
     let mut pcm = Vec::new();
-    let mut seed = 1327u32;
-    let mut breath = 0f32;
-    for &(duration, start, crest, end, volume) in call.sounds() {
+    for &(duration, pause, pitch, volume) in call.sounds() {
         let frames = duration * 22050 / 1000;
         let mut phase = 0f32;
         for i in 0..frames {
             let t = i as f32 / (frames - 1) as f32;
             let seconds = i as f32 / 22050.;
-            let arch = (t * TAU * 0.5).sin();
-            let glide = start + (end - start) * t + (crest - (start + end) * 0.5) * arch;
-            let flutter = (seconds * TAU * 8.).sin() * 0.014 + (seconds * TAU * 23.).sin() * 0.004;
-            phase += TAU * glide * (1. + flutter) / 22050.;
-            // Rounded vowel opening into a soft chirrup, with a little air at either end.
-            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-            let noise = (seed as i32 as f32) / 2147483648.;
-            breath += 0.29 * (noise - breath);
-            let air = breath * (0.14 + 0.34 * (1. - arch));
-            let depth = match call {
-                Call::Purr => 0.32,
-                Call::Celebrate if duration > 200 => 0.24,
-                _ => 0.08,
-            };
-            let ripple = (TAU * (19. + 4. * t) * seconds).sin();
-            let vowel = phase.sin()
-                + depth * (phase * 0.5).sin()
-                + (0.12 + 0.15 * arch) * (phase * 2. + 0.3).sin()
-                + 0.075 * arch * (phase * 3. + 1.2).sin()
-                + 0.018 * (phase * 4.).sin();
-            let sample = (vowel * (1. + depth * ripple) + air) * envelope(t) * volume * 7600.;
+            // Smooth the bends between pitch landmarks, then add a quick warble.
+            let segment = ((3. * t) as usize).min(2);
+            let x = 3. * t - segment as f32;
+            let glide =
+                pitch[segment] + (pitch[segment + 1] - pitch[segment]) * x * x * (3. - 2. * x);
+            let trill = (TAU * seconds * (24. + 9. * t)).sin();
+            let flutter = 0.012 * trill + 0.004 * (TAU * seconds * 53.).sin();
+            phase += TAU * glide * 0.88 * (1. + flutter) / 22050.;
+            let whistle = phase.sin() + 0.085 * (2. * phase).sin() + 0.025 * (3. * phase).sin();
+            let sample = whistle * (1. + 0.085 * trill) * envelope(t) * volume * 6100.;
             pcm.extend_from_slice(&(sample as i16).to_le_bytes());
+        }
+        pcm.resize(pcm.len() + (pause * 22050 / 1000 * 2) as usize, 0);
+    }
+    // Faint early reflections soften the whistle on small speakers.
+    let dry = pcm
+        .chunks_exact(2)
+        .map(|s| i16::from_le_bytes([s[0], s[1]]))
+        .collect::<Vec<_>>();
+    pcm.resize((dry.len() + 1403) * 2, 0);
+    for (delay, gain) in [(367, 0.085), (589, 0.052), (929, 0.034), (1403, 0.016)] {
+        for (out, &sample) in pcm[2 * delay..].chunks_exact_mut(2).zip(&dry) {
+            let value = i16::from_le_bytes([out[0], out[1]]) + (gain * sample as f32) as i16;
+            out.copy_from_slice(&value.to_le_bytes());
         }
     }
     let n = pcm.len() as u32;
@@ -155,7 +173,7 @@ fn play_android(pcm: &[u8]) {
 fn speech_buffers() {
     for (i, call) in [
         Call::Curious,
-        Call::Purr,
+        Call::Peep,
         Call::Chirp,
         Call::Hop,
         Call::Celebrate,

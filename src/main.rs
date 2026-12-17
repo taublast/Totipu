@@ -116,7 +116,7 @@ impl Game {
             layout: Layout::new(440., 780.),
             voice: true,
             speech: -5000.,
-            call: voice::Call::Purr,
+            call: voice::Call::Peep,
             msg: String::new(),
             until: 0.,
             pending: false,
@@ -289,7 +289,7 @@ impl Game {
         } else if self.placed_at == t {
             if self.call == Chirp { Hop } else { Chirp }
         } else if self.call == Curious {
-            Purr
+            Peep
         } else {
             Curious
         };

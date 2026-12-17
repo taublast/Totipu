@@ -667,7 +667,7 @@ fn voice_reactions_without_motion() {
     g.say("Hello", 100.);
     assert_eq!(g.call, voice::Call::Curious);
     g.say("Hello", 200.);
-    assert_eq!(g.call, voice::Call::Purr);
+    assert_eq!(g.call, voice::Call::Peep);
     for (i, word) in ["STAR", "ART", "RAT", "SAT"].iter().enumerate() {
         if g.done() {
             break;

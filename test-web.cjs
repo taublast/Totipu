@@ -22,14 +22,23 @@ server.listen(0,'localhost',async()=>{
       const preview=await browser.newPage({viewport:{width,height}})
       let release
       const held = new Promise(resolve=>{release=resolve})
-      await preview.route('**/*.wasm',async route=>{await held; await route.continue()})
+      await preview.route(url=>url.pathname.endsWith('.wasm'),async route=>{await held; await route.continue()})
       await preview.goto(origin+'/',{waitUntil:'domcontentloaded'})
       await preview.locator('#boot img').evaluate(img=>img.decode())
       assert(await preview.locator('#boot').isVisible())
       if(process.env.TOTIPU_SCREENSHOTS)await preview.screenshot({path:process.env.TOTIPU_SCREENSHOTS+'/boot'+width+'.png'})
+      assert(await preview.locator('#play + section').isVisible())
       release()
       await preview.waitForSelector('#boot.done',{state:'attached',timeout:15000})
       assert(await preview.evaluate(()=>window.duiStats.frames>0))
+      await preview.waitForSelector('#boot',{state:'detached'})
+      assert(await preview.locator('#play + section').isHidden())
+      await preview.mouse.wheel(0,900)
+      await preview.keyboard.press('PageDown')
+      assert(await preview.evaluate(()=>{
+        const root=document.scrollingElement
+        return root.scrollHeight===root.clientHeight && root.scrollTop===0
+      }))
       await preview.close()
     }
     // Legacy preferences must not hide desktop prompt or expose it on mobile.
@@ -43,6 +52,7 @@ server.listen(0,'localhost',async()=>{
       for (const tips of [false,true]) {
         await device.goto(origin+'/?tips='+tips)
         await device.waitForSelector('#boot',{state:'detached'})
+        assert(await device.evaluate(()=>document.scrollingElement.scrollHeight===innerHeight))
         renders.push(await device.screenshot({clip:{x:90,y:740,width:260,height:30}}))
         await device.mouse.click(47,688)
         await device.mouse.click(399,39)

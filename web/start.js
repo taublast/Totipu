@@ -18,6 +18,9 @@ DrawnUi.start({canvas:document.getElementById('canvas'),create:async()=>{
     // Custom canvas games bypass DrawnUI control-tree readiness. Count presented frames.
     const reveal = () => {
       if (!window.duiStats.frames) return requestAnimationFrame(reveal)
+      // Keep fallback content available until gameplay actually starts.
+      document.querySelector('#play + section').hidden = true
+      document.documentElement.style.overscrollBehavior = 'none'
       boot.classList.add('done')
       setTimeout(()=>boot.remove(),400)
     }

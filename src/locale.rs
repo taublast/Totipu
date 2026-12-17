@@ -112,6 +112,9 @@ impl Game {
         self.found =
             fields.next().and_then(|s| s.parse().ok()).unwrap_or(0) & ((1 << self.words.len()) - 1);
         self.hints = fields.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+        if self.resolve_words(None) {
+            self.persist();
+        }
     }
     pub fn setting(&mut self, i: usize) {
         self.focus = i;

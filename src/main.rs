@@ -159,6 +159,26 @@ impl Game {
     fn hinted(&self, c: Cell) -> bool {
         self.hints & (1 << (c.0 + 7 * c.1)) != 0
     }
+    // Run on every source of visible letters, including saves from older versions.
+    // Only a transition into completion pays the reward.
+    fn resolve_words(&mut self, submitted: Option<usize>) -> bool {
+        let before = self.found;
+        if self.done() {
+            return false;
+        }
+        if let Some(i) = submitted {
+            self.found |= 1 << i;
+        }
+        for (j, w) in self.words.iter().enumerate() {
+            if w.cells.iter().all(|&c| self.shown(c) || self.hinted(c)) {
+                self.found |= 1 << j;
+            }
+        }
+        if self.done() {
+            self.earnings[self.lang] += LEVEL_GEMS;
+        }
+        self.found != before
+    }
     fn hint(&mut self, t: f64) {
         if let Some(&c) = self
             .words
@@ -172,6 +192,9 @@ impl Game {
             }
             self.earnings[self.lang] -= HINT_COST;
             self.hints |= 1 << (c.0 + 7 * c.1);
+            if self.resolve_words(None) && self.motion {
+                self.burst = t;
+            }
             self.persist();
             self.say(self.tr("Letter revealed"), t)
         } else {
@@ -217,15 +240,7 @@ impl Game {
                 self.say(self.tr("Already found"), t);
                 return;
             }
-            self.found |= 1 << i;
-            for (j, w) in self.words.iter().enumerate() {
-                if w.cells.iter().all(|&c| self.shown(c)) {
-                    self.found |= 1 << j;
-                }
-            }
-            if self.done() {
-                self.earnings[self.lang] += LEVEL_GEMS;
-            }
+            self.resolve_words(Some(i));
             if self.motion {
                 self.burst = t;
             }

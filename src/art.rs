@@ -313,7 +313,7 @@ impl Game {
         let width = (balance.len() as f32 * 13. + 60.).clamp(104., 167.);
         pill(c, 24. + width / 2., 39., width, 36., 18., 0xff394572);
         pill(c, 24. + width / 2., 39., width - 3., 33., 16.5, 0xff151c43);
-        gem(c, 43., 39., 20.);
+        gem(c, 45., 39., 14.);
         label(
             &balance,
             24. + (width + 34.) / 2.,

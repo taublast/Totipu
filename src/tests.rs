@@ -396,3 +396,71 @@ fn gem_rewards_and_purchases() {
     fs::remove_file(path.with_extension("fr.save")).unwrap();
     fs::remove_file(path).unwrap();
 }
+#[test]
+fn russian_rose_recovered_once() {
+    let base = std::env::temp_dir().join(format!("totipu-rose-{}.save", std::process::id()));
+    let ru = base.with_extension("ru.save");
+    // Level 3, РАЗ and ЗА solved, О and А revealed by hints, two gems left.
+    fs::write(&ru, "2 6 10 -1").unwrap();
+    for attempt in 0..2 {
+        let mut g = Game::new(Some(base.clone()));
+        g.switch(6);
+        assert_eq!(g.words[0].answer, "РОЗА");
+        assert!(g.done());
+        assert_eq!(g.gems(), 4);
+        if attempt == 0 {
+            continue;
+        }
+        g.pointer(P::Down, 220., 620., 100.);
+        assert_eq!(g.level, 3);
+        assert_eq!(g.gems(), 4);
+        assert!(fs::read_to_string(&ru).unwrap().starts_with("3 "));
+    }
+    fs::remove_file(ru).unwrap();
+}
+#[test]
+fn crossing_or_hint_can_finish_rose() {
+    for hint_last in [true, false] {
+        let mut g = Game::new(None);
+        g.switch(6);
+        g.load(2);
+        g.found = 2;
+        g.hints = 2;
+        if hint_last {
+            g.found |= 4;
+            g.hint(100.);
+            assert_eq!(g.gems(), 4);
+        } else {
+            g.hints |= 8;
+            g.chain = vec![3, 2];
+            g.submit(100.);
+            assert_eq!(g.gems(), 5);
+        }
+        assert!(g.done());
+        assert_eq!(g.found, 7);
+    }
+}
+#[test]
+fn hints_finish_every_puzzle() {
+    let mut g = Game::new(None);
+    for lang in 1..=6 {
+        g.switch(lang);
+        for level in 0..30 {
+            g.load(level);
+            g.earnings = [0; 7];
+            g.earnings[lang] = 50;
+            let start = g.gems();
+            for _ in 0..49 {
+                if g.done() {
+                    break;
+                }
+                g.hint(10.);
+            }
+            assert!(g.done(), "{lang} / {level}");
+            assert_eq!(
+                g.gems(),
+                start - i64::from(g.hints.count_ones()) * HINT_COST + LEVEL_GEMS
+            );
+        }
+    }
+}

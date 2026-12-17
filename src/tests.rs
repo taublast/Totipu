@@ -4,9 +4,18 @@ fn all_puzzles() {
     let mut g = Game::new(None);
     for lang in 1..=6 {
         g.switch(lang);
-        assert_eq!(g.levels().lines().count(), 30);
-        for level in 0..30 {
+        assert_eq!(g.levels().lines().count(), 50);
+        for level in 0..50 {
             assert_eq!(g.level, level);
+            let size = match level + 1 {
+                1..=2 => 3,
+                3..=10 => 4,
+                11..=20 => 5,
+                21..=30 | 41..=50 => 6,
+                _ => 7,
+            };
+            assert_eq!(g.letters.len(), size);
+            assert_eq!(g.words[0].answer.chars().count(), size);
             let mut cells = std::collections::HashMap::new();
             for i in 0..g.words.len() {
                 let w = &g.words[i];
@@ -39,12 +48,58 @@ fn all_puzzles() {
     }
 }
 #[test]
+fn preserve_started_board_until_next_level() {
+    let path = std::env::temp_dir().join(format!("totipu-old-{}.test", std::process::id()));
+    fs::write(&path, "0 1 8 -1").unwrap();
+    let mut g = Game::new(Some(path.clone()));
+    g.switch(1);
+    assert_eq!(g.words[0].answer, "STAR");
+    g.persist();
+    g.switch(1);
+    assert_eq!(
+        (g.words[0].answer, g.found, g.hints, g.gems()),
+        ("STAR", 1, 8, 2)
+    );
+    g.next();
+    g.hint(1.);
+    g.switch(1);
+    assert_eq!(g.words[0].answer, "EAT");
+    assert_ne!(g.hints, 0);
+    fs::remove_file(path).unwrap();
+}
+#[test]
+fn resume_after_level_40() {
+    let path = std::env::temp_dir().join(format!("totipu-40-{}.test", std::process::id()));
+    let mut g = Game::new(Some(path.clone()));
+    g.switch(1);
+    g.load(39);
+    g.earnings[1] = 40;
+    while !g.done() {
+        g.hint(1.);
+    }
+    let balance = g.gems();
+    let mut resumed = Game::new(Some(path.clone()));
+    resumed.switch(1);
+    assert_eq!(resumed.level, 39);
+    assert!(resumed.done());
+    resumed.next();
+    resumed.hint(2.);
+    let mut g = Game::new(Some(path.clone()));
+    g.switch(1);
+    assert_eq!(
+        (g.level, g.letters.len(), g.gems()),
+        (40, 6, balance - HINT_COST)
+    );
+    assert_ne!(g.hints, 0);
+    fs::remove_file(path).unwrap();
+}
+#[test]
 fn save_and_reopen() {
     let path = std::env::temp_dir().join(format!("totipu-{}.test", std::process::id()));
     let mut g = Game::new(Some(path.clone()));
     g.switch(1);
     g.hint(1.);
-    for ch in "STAR".chars() {
+    for ch in "CAT".chars() {
         g.pick(
             g.pos(
                 (0..g.letters.len())
@@ -109,7 +164,7 @@ fn keyboard_and_translations() {
                 assert!(!g.dict[key].is_empty())
             }
         }
-        for level in 0..30 {
+        for level in 0..50 {
             g.load(level);
             for i in 0..g.words.len() {
                 let answer = g.words[i].answer;
@@ -362,7 +417,7 @@ fn gem_rewards_and_purchases() {
     g.hint(2.);
     assert_eq!(g.hints, hints);
     assert_eq!(g.gems(), 0);
-    for word in ["STAR", "RAT", "ART", "SAT"] {
+    for word in ["CAT", "ACT", "AT"] {
         if g.done() {
             break;
         }
@@ -445,7 +500,7 @@ fn hints_finish_every_puzzle() {
     let mut g = Game::new(None);
     for lang in 1..=6 {
         g.switch(lang);
-        for level in 0..30 {
+        for level in 0..50 {
             g.load(level);
             g.earnings = [0; 7];
             g.earnings[lang] = 50;
@@ -470,6 +525,7 @@ fn drag_preview_and_placement() {
     for (w, h) in [(440, 780), (844, 390)] {
         let mut g = Game::new(None);
         g.switch(1);
+        g.load(2);
         let mut s = surfaces::raster_n32_premul((w, h)).unwrap();
         let mut render = |g: &mut Game, t: f64, name: &str| {
             g.draw(s.canvas(), w as f32, h as f32, t);
@@ -523,6 +579,7 @@ fn drag_preview_and_placement() {
             // Separate instance keeps preview generation independent from input assertions.
             let mut demo = Game::new(None);
             demo.switch(1);
+            demo.load(2);
             let mut from = demo.pos(2);
             demo.start_reveal(500.);
             for i in 0..16 {
@@ -577,6 +634,7 @@ fn drag_preview_and_placement() {
 fn reveal_on_start_and_shuffle() {
     let mut g = Game::new(None);
     g.switch(1);
+    g.load(2);
     assert!(g.reveal_pending);
     g.speech = 90.;
     g.start_reveal(100.);
@@ -605,6 +663,7 @@ fn no_match_clues_before_hover() {
     use drawnui::skia::{EncodedImageFormat, IRect, surfaces};
     let mut g = Game::new(None);
     g.switch(1);
+    g.load(2);
     g.motion = false;
     let mut s = surfaces::raster_n32_premul((440, 780)).unwrap();
     let mut snapshot = |g: &mut Game| {
@@ -666,11 +725,15 @@ fn android_safe_regions() {
 fn voice_reactions_without_motion() {
     let mut g = Game::new(None);
     g.switch(1);
+    g.load(2);
     g.motion = false;
-    g.say("Hello", 100.);
-    assert_eq!(g.call, voice::Call::Curious);
-    g.say("Hello", 200.);
-    assert_eq!(g.call, voice::Call::Peep);
+    g.pointer(P::Down, 53., 401., 100.);
+    assert!(g.call.mouth(50.) > 0.);
+    g.chain = vec![0, 1, 2, 3];
+    g.submit(200.);
+    assert_eq!(g.call, voice::Call::Miss);
+    g.hint(300.);
+    assert_eq!(g.call, voice::Call::Hint);
     for (i, word) in ["STAR", "ART", "RAT", "SAT"].iter().enumerate() {
         if g.done() {
             break;
@@ -680,11 +743,8 @@ fn voice_reactions_without_motion() {
             .map(|ch| g.letters.iter().position(|&c| c == ch).unwrap())
             .collect();
         g.submit(500. + i as f64 * 600.);
-        if i == 0 {
-            assert_eq!(g.call, voice::Call::Chirp);
-        }
-        if i == 1 {
-            assert_eq!(g.call, voice::Call::Hop);
+        if !g.done() {
+            assert_eq!(g.call, voice::Call::Correct);
         }
     }
     assert!(g.done());

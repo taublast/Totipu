@@ -2,25 +2,25 @@
 
 # TOTIPU
 
-Connect letters to fill crossword grids with Totipu, your fluffy puzzle companion. Play 30 levels per language in English, French, Spanish, Portuguese, Serbian (Latin) and Russian.
+Connect letters to fill crossword grids with Totipu, your fluffy puzzle companion. Play 50 levels per language in English, French, Spanish, Portuguese, Serbian (Latin) and Russian.
 
 Built with Rust and DrawnUI 1.8.7 for Android, Windows and browsers. Run `Totipu.exe` for offline play or build from source using instructions below.
 
 ## Meet TOTIPU
 
-Tap fluffy Totipu beside prompt to check hint price for free. He chirps when you find words and calls out “To-ti-pu!” when you finish levels. Sounds controls both character reactions and sparkling notes as letters appear at level start and after shuffling. Toggle Sounds independently of animations. Existing Starspell saves and preferences copy over automatically when corresponding Totipu file is missing.
+Tap fluffy Totipu beside prompt to check hint price for free. Only tapping Totipu triggers his voice. Tracing or typing letters plays rising plucks. Correct words chime, unsuccessful guesses make a soft pop and hints twinkle. Completing a level plays a soft victory chime. Sounds controls both character reactions and sparkling notes as letters appear at level start and after shuffling. Toggle Sounds independently of animations. Existing Starspell saves and preferences copy over automatically when corresponding Totipu file is missing.
 
 Portrait stacks puzzle and wheel. Square and wide windows place puzzle on left, wheel on right, and settings in two columns. Resize at any time. Active drags cancel on resize.
 
 ## Play
 
-Drag from letter to letter, then release. Drag over matching cells to preview your word in mint green. Move away to hide it. Wheel letters appear clockwise with sparkles on level start and shuffle. Release on wheel or drag toward grid and release to place. Slide back one letter to undo. For English level 1, try S → T → A → R. Each wheel position can be used once per word. Only puzzle answers count. Fully revealed words count automatically, including letters uncovered by hints or crossings.
+Drag from letter to letter, then release. Drag over matching cells to preview your word in mint green. Move away to hide it. Wheel letters appear clockwise with sparkles on level start and shuffle. Release on wheel or drag toward grid and release to place. Slide back one letter to undo. For English level 1, try C → A → T. Levels 1–2 use three letters, 3–10 use four, 11–20 use five, 21–30 use six, 31–40 use seven and 41–50 return to six with five or six words per board. Each wheel position can be used once per word. Only puzzle answers count. Fully revealed words count automatically, including letters uncovered by hints or crossings.
 
 Type letters and press Enter to submit. Backspace removes one letter. Escape clears selection. Enter after completion opens next level. Shuffle rearranges letters. Shuffle is free. Tap ? to spend 1 gem and reveal one letter in gold. Each completed level earns 2 gems. Players start with 3 gems shared across languages. Existing saves receive credit for completed levels in current run.
 
 Open settings with top-right sliders or F2. Choose System, English, Español, Français, Português, Srpski (Latin) or Русский. Use arrows and Enter to select, Escape to return. Animation and keyboard tip switches apply across languages. Type using matching keyboard layout, including accents, or trace letters directly.
 
-Each language has 30 levels. Progress saves separately per language. Preferences use Totipu-v1.settings and additional languages use Totipu-v1.<code>.save in %LOCALAPPDATA%. English progress saves in **%LOCALAPPDATA%\Totipu-v1.save**. Play again after level 30 restarts from level 1.
+Each language has 50 levels. Progress saves separately per language. Preferences use Totipu-v1.settings and additional languages use Totipu-v1.<code>.save in %LOCALAPPDATA%. English progress saves in **%LOCALAPPDATA%\Totipu-v1.save**. Play again after level 50 restarts from level 1.
 
 ## Build and test
 

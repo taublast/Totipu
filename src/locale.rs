@@ -21,6 +21,14 @@ pub fn system() -> usize {
 pub fn row(i: usize) -> f32 {
     152. + i as f32 * 51. + if i >= 7 { 21. } else { 0. }
 }
+// Pre-v2 saves use positional word and tile masks. Finish started boards on
+// their original layout, then switch to current progression at next level.
+fn old_board(lang: usize, level: usize) -> Option<&'static str> {
+    let prefix = format!("{lang} {level} ");
+    include_str!("legacy.txt")
+        .lines()
+        .find_map(|row| row.strip_prefix(&prefix))
+}
 impl Game {
     pub fn tr(&self, key: &'static str) -> &'static str {
         self.dict.get(key).copied().unwrap_or(key)
@@ -67,10 +75,8 @@ impl Game {
                 .unwrap_or(0);
             let _hints = fields.next();
             self.lang = lang;
-            let count = self
-                .levels()
-                .lines()
-                .nth(level)
+            let count = old_board(lang, level)
+                .or_else(|| self.levels().lines().nth(level))
                 .map(|s| s.split_whitespace().count() - 1);
             let prior = count.map_or(0, |n| level + usize::from(found == (1 << n) - 1));
             self.earnings[lang] = fields
@@ -110,9 +116,16 @@ impl Game {
             .unwrap_or_default();
         let mut fields = data.split_whitespace();
         self.load(fields.next().and_then(|s| s.parse().ok()).unwrap_or(0));
-        self.found =
-            fields.next().and_then(|s| s.parse().ok()).unwrap_or(0) & ((1 << self.words.len()) - 1);
-        self.hints = fields.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+        let found: u32 = fields.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+        let hints = fields.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+        if (found != 0 || hints != 0) && fields.nth(1) != Some("v2") {
+            if let Some(row) = old_board(self.lang, self.level) {
+                self.load_row(row);
+                self.legacy = true;
+            }
+        }
+        self.found = found & ((1 << self.words.len()) - 1);
+        self.hints = hints;
         if self.resolve_words(None) {
             self.persist();
         }
@@ -126,7 +139,7 @@ impl Game {
             9 => {
                 self.sounds = !self.sounds;
                 if self.sounds {
-                    voice::speak(voice::Call::Curious)
+                    voice::play(voice::Call::Hint)
                 }
             }
             _ => {

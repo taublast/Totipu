@@ -7,13 +7,16 @@ pub enum Call {
     Chirp,
     Hop,
     Celebrate,
+    Pluck(usize),
+    Correct,
+    Miss,
+    Hint,
 }
 
 #[derive(Clone, Copy)]
 enum Syllable {
     Ti,
     Pu,
-    To,
     Ya,
     Pi,
     Ha,
@@ -38,11 +41,7 @@ impl Call {
                 (Ha, 112, 34, [497., 703., 515., 472.], 0.76),
                 (Pi, 169, 0, [584., 746., 703., 531.], 0.89),
             ],
-            Self::Celebrate => &[
-                (To, 145, 21, [435., 553., 510., 476.], 0.82),
-                (Ti, 135, 37, [572., 676., 605., 590.], 0.89),
-                (Pu, 321, 0, [635., 810., 748., 465.], 1.),
-            ],
+            Self::Celebrate | Self::Pluck(_) | Self::Correct | Self::Miss | Self::Hint => &[],
         }
     }
 
@@ -68,7 +67,78 @@ fn envelope(t: f32) -> f32 {
     smooth(t / 0.16) * smooth((1. - t) / 0.41)
 }
 
+// Resolve A–C♯–D over a warm D major chord. No mascot syllables on wins.
+fn victory() -> Vec<u8> {
+    const RATE: usize = 22050;
+    let mut mix = vec![0f32; RATE * 9 / 10];
+    for (ms, hz, gain) in [
+        (0, 440., 0.95),
+        (104, 554.37, 0.85),
+        (222, 587.33, 1.),
+        (222, 293.66, 0.6),
+        (245, 739.99, 0.42),
+        (269, 880., 0.37),
+        (320, 1174.66, 0.22),
+    ] {
+        for (n, sample) in mix[ms * RATE / 1000..].iter_mut().enumerate() {
+            let t = n as f32 / RATE as f32;
+            let phase = TAU * hz * t;
+            let tone = phase.sin() + 0.2 * (phase * 2.003).sin() * (-12. * t).exp();
+            *sample += gain * tone * (1. - (-300. * t).exp()) * (-6.5 * t).exp();
+        }
+    }
+    let mut pcm = Vec::with_capacity(mix.len() * 2);
+    for (i, sample) in mix.iter().enumerate() {
+        let fade = ((mix.len() - 1 - i) as f32 / 1600.).min(1.);
+        pcm.extend_from_slice(&((sample * fade * 4100.) as i16).to_le_bytes());
+    }
+    wav(pcm)
+}
+
+// Short mallet tones share the reveal chime's D-major tuning.
+fn bells(ms: usize, notes: &[(usize, f32, f32)], decay: f32) -> Vec<u8> {
+    const RATE: usize = 22050;
+    let mut mix = vec![0f32; RATE * ms / 1000];
+    for &(offset, hz, gain) in notes {
+        for (n, sample) in mix[offset * RATE / 1000..].iter_mut().enumerate() {
+            let t = n as f32 / RATE as f32;
+            let phase = TAU * hz * t;
+            let body = phase.sin() + 0.2 * (2.01 * phase).sin() * (-32. * t).exp();
+            *sample += gain * body * (1. - (-560. * t).exp()) * (-decay * t).exp();
+        }
+    }
+    let mut pcm = Vec::with_capacity(mix.len() * 2);
+    for (i, v) in mix.iter().enumerate() {
+        let fade = ((mix.len() - 1 - i) as f32 / 550.).min(1.);
+        pcm.extend_from_slice(&((v * fade * 5800.) as i16).to_le_bytes());
+    }
+    wav(pcm)
+}
+
 fn phrase(call: Call) -> Vec<u8> {
+    match call {
+        Call::Celebrate => return victory(),
+        Call::Pluck(index) => {
+            let scale = [587.33, 739.99, 880., 987.77, 1108.73, 1174.66, 1479.98];
+            return bells(145, &[(0, scale[index.min(6)], 0.53)], 24.);
+        }
+        Call::Correct => {
+            return bells(
+                430,
+                &[(0, 739.99, 0.85), (90, 1108.73, 0.75), (93, 554.37, 0.35)],
+                10.,
+            );
+        }
+        Call::Hint => {
+            return bells(
+                480,
+                &[(0, 880., 0.62), (58, 1318.51, 0.48), (122, 1760., 0.39)],
+                11.,
+            );
+        }
+        Call::Miss => return bells(170, &[(0, 293.66, 0.65), (55, 220., 0.45)], 25.),
+        _ => {}
+    }
     let mut pcm = Vec::new();
     let mut seed = 729u32;
     let mut previous = 0.;
@@ -76,7 +146,7 @@ fn phrase(call: Call) -> Vec<u8> {
         let frames = duration * 22050 / 1000;
         let mut phase = 0f32;
         let onset = match syllable {
-            Ti | To => 0.026,
+            Ti => 0.026,
             Pu | Pi => 0.018,
             Ha => 0.034,
             Ya => 0.008,
@@ -99,7 +169,6 @@ fn phrase(call: Call) -> Vec<u8> {
             let (f1, f2, f3) = match syllable {
                 Ti | Pi => (420. + 110. * open, 3150. + 300. * open, 4200.),
                 Pu => (550. - 90. * open, 1640. - 450. * open, 3400.),
-                To => (740., 1490. - 180. * open, 3550.),
                 Ya => (460. + 670. * open, 3450. - 1450. * open, 3900.),
                 Ha => (1050., 1880., 3650.),
             };
@@ -115,7 +184,7 @@ fn phrase(call: Call) -> Vec<u8> {
                 vowel += amp * (phase * h + 0.28 * h * h).sin();
             }
             let puff = match syllable {
-                Ti | To => hiss * 0.13,
+                Ti => hiss * 0.13,
                 Pu | Pi => noise * 0.15 + (TAU * seconds * 850.).sin() * 0.15,
                 Ha => noise * 0.18,
                 Ya => 0.,
@@ -233,17 +302,39 @@ mod out {
     }
 }
 #[cfg(not(test))]
-pub fn speak(kind: Call) {
-    out::play(false, &phrase(kind));
+pub fn play(kind: Call) {
+    out::play(kind.sounds().is_empty(), &phrase(kind));
 }
 #[cfg(not(test))]
 pub fn sparkle(count: usize) {
     out::play(true, &shimmer(count));
 }
 #[cfg(test)]
-pub fn speak(_: Call) {}
+pub fn play(_: Call) {}
 #[cfg(test)]
 pub fn sparkle(_: usize) {}
+#[test]
+fn ui_buffers() {
+    use Call::*;
+    for (i, kind) in (0..7).map(Pluck).chain([Correct, Miss, Hint]).enumerate() {
+        let w = phrase(kind);
+        assert_eq!(kind.mouth(30.), 0.);
+        assert_eq!(&w[w.len() - 2..], &[0, 0]);
+        let peak = w[44..]
+            .chunks_exact(2)
+            .map(|s| i16::from_le_bytes([s[0], s[1]]).unsigned_abs())
+            .max()
+            .unwrap();
+        assert!((1700..9500).contains(&peak));
+        if let Some(folder) = std::env::var_os("TOTIPU_PREVIEW") {
+            std::fs::write(
+                std::path::PathBuf::from(folder).join(format!("UI-{i}.wav")),
+                w,
+            )
+            .unwrap();
+        }
+    }
+}
 #[test]
 fn speech_buffers() {
     for (i, call) in [
@@ -275,6 +366,11 @@ fn speech_buffers() {
             .unwrap();
         assert!((4000..15000).contains(&peak));
         assert_eq!(&w[w.len() - 2..], &[0, 0]);
+        if call == Call::Celebrate {
+            assert_eq!((w.len() - 44) / 2, 22050 * 9 / 10);
+            assert_eq!(call.mouth(100.), 0.);
+            continue;
+        }
         let end: u32 = call
             .sounds()
             .iter()

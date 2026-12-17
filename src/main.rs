@@ -45,6 +45,7 @@ struct Game {
     density: f32,
     focus: usize,
     level: usize,
+    legacy: bool,
     letters: Vec<char>,
     words: Vec<Word>,
     found: u32,
@@ -104,6 +105,7 @@ impl Game {
             mobile: cfg!(any(target_os = "android", target_os = "ios")),
             focus: 0,
             level: 0,
+            legacy: false,
             letters: vec![],
             words: vec![],
             found: 0,
@@ -145,12 +147,11 @@ impl Game {
         self.reveal_pending = true;
         self.reveal_start = None;
         self.level = index % self.levels().lines().count();
-        let mut fields = self
-            .levels()
-            .lines()
-            .nth(self.level)
-            .unwrap()
-            .split_whitespace();
+        self.legacy = false;
+        self.load_row(self.levels().lines().nth(self.level).unwrap());
+    }
+    fn load_row(&mut self, row: &'static str) {
+        let mut fields = row.split_whitespace();
         self.letters = fields.next().unwrap().chars().collect();
         self.words = fields
             .map(|s| {
@@ -182,8 +183,12 @@ impl Game {
             let _ = store::write(
                 p,
                 format!(
-                    "{} {} {} {}",
-                    self.level, self.found, self.hints, self.earnings[self.lang]
+                    "{} {} {} {} {}",
+                    self.level,
+                    self.found,
+                    self.hints,
+                    self.earnings[self.lang],
+                    if self.legacy { "v1" } else { "v2" }
                 ),
             );
         }
@@ -253,21 +258,27 @@ impl Game {
             .find(|&&c| !self.shown(c) && !self.hinted(c))
         {
             if self.gems() < HINT_COST {
-                self.say(self.tr("Out of gems"), t);
+                self.say(self.tr("Out of gems"), t, voice::Call::Miss);
                 return;
             }
             self.earnings[self.lang] -= HINT_COST;
             self.hints |= 1 << (c.0 + 7 * c.1);
             self.place(None, t);
             self.persist();
-            self.say(self.tr("Letter revealed"), t)
+            self.say(self.tr("Letter revealed"), t, voice::Call::Hint)
         } else {
-            self.say(self.tr("Trace revealed words"), t)
+            self.say(self.tr("Trace revealed words"), t, voice::Call::Miss)
         }
     }
     fn pos(&self, i: usize) -> Pt {
         let a = std::f32::consts::TAU * i as f32 / self.letters.len() as f32;
         (220. + 104. * a.sin(), 581. - 104. * a.cos())
+    }
+    fn select_letter(&mut self, i: usize) {
+        if self.sounds {
+            voice::play(voice::Call::Pluck(self.chain.len()));
+        }
+        self.chain.push(i);
     }
     fn pick(&mut self, p: Pt) {
         if let Some(i) = (0..self.letters.len()).find(|&i| near(p, self.pos(i), 35.)) {
@@ -275,27 +286,22 @@ impl Game {
             if n >= 2 && self.chain[n - 2] == i {
                 self.chain.pop();
             } else if !self.chain.contains(&i) {
-                self.chain.push(i)
+                self.select_letter(i)
             }
         }
     }
     fn guess(&self) -> String {
         self.chain.iter().map(|&i| self.letters[i]).collect()
     }
-    fn say(&mut self, msg: &str, t: f64) {
-        use voice::Call::*;
+    fn say(&mut self, msg: &str, t: f64, sound: voice::Call) {
         self.speech = t;
         self.call = if self.done() {
-            Celebrate
-        } else if self.placed_at == t {
-            if self.call == Chirp { Hop } else { Chirp }
-        } else if self.call == Curious {
-            Peep
+            voice::Call::Celebrate
         } else {
-            Curious
+            sound
         };
         if self.sounds {
-            voice::speak(self.call);
+            voice::play(self.call);
         }
         self.msg = msg.into();
         self.until = t + 1250.;
@@ -305,14 +311,18 @@ impl Game {
         self.clear();
         if let Some(i) = self.words.iter().position(|w| w.answer == word) {
             if self.found & (1 << i) != 0 {
-                self.say(self.tr("Already found"), t);
+                self.say(self.tr("Already found"), t, voice::Call::Miss);
                 return;
             }
             self.place(Some(i), t);
-            self.say(&format!("{word}  ·  {}", self.tr("Great job!")), t);
+            self.say(
+                &format!("{word}  ·  {}", self.tr("Great job!")),
+                t,
+                voice::Call::Correct,
+            );
             self.persist()
         } else if word.chars().count() > 1 {
-            self.say(self.tr("Try another word"), t)
+            self.say(self.tr("Try another word"), t, voice::Call::Miss)
         }
     }
     fn start_reveal(&mut self, t: f64) {
@@ -408,11 +418,19 @@ impl App for Game {
                     return;
                 }
                 if near(p, (53., 401.), 34.) {
+                    use voice::Call::*;
+                    let tap = match self.call {
+                        Curious => Peep,
+                        Peep => Chirp,
+                        Chirp => Hop,
+                        _ => Curious,
+                    };
                     self.say(
                         &self
                             .tr("Tap ? for {n} gem")
                             .replace("{n}", &HINT_COST.to_string()),
                         t,
+                        tap,
                     );
                     return;
                 }
@@ -462,7 +480,7 @@ impl App for Game {
                 if let Some(i) = (0..self.letters.len())
                     .find(|&i| self.letters[i] == ch && !self.chain.contains(&i))
                 {
-                    self.chain.push(i)
+                    self.select_letter(i)
                 }
             }
             return true;

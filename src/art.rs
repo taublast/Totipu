@@ -913,9 +913,9 @@ pub fn web_assets(dir: &std::path::Path) {
     let game = Game::new(None);
     for (name, w, h) in [
         ("icon.png", 256, 256),
-        ("og.png", 1200, 630),
-        ("banner.png", 1280, 640),
-        ("splash.png", 800, 1100),
+        ("og.jpg", 1200, 630),
+        ("banner.jpg", 1280, 640),
+        ("splash.jpg", 800, 1100),
     ] {
         let mut surface = surfaces::raster_n32_premul((w, h)).unwrap();
         let c = surface.canvas();
@@ -957,10 +957,13 @@ pub fn web_assets(dir: &std::path::Path) {
                 );
             }
         }
-        let png = surface
-            .image_snapshot()
-            .encode(None, EncodedImageFormat::PNG, 100)
-            .unwrap();
-        fs::write(dir.join(name), png.as_bytes()).unwrap();
+        // Pictures for web pages are JPEG; only the icon keeps PNG.
+        let format = if name.ends_with(".png") {
+            EncodedImageFormat::PNG
+        } else {
+            EncodedImageFormat::JPEG
+        };
+        let data = surface.image_snapshot().encode(None, format, 88).unwrap();
+        fs::write(dir.join(name), data.as_bytes()).unwrap();
     }
 }

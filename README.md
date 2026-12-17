@@ -1,4 +1,4 @@
-![Totipu with glowing letters under northern lights](assets/banner.png)
+![Totipu with glowing letters under northern lights](assets/banner.jpg)
 
 # TOTIPU
 
@@ -57,7 +57,7 @@ Opening any language URL selects that language. Choosing System in settings open
 
 ## Artwork
 
-[Repository banner](assets/banner.png) (1280 × 640) doubles as GitHub social preview. [Open Graph image](assets/og.png) (1200 × 630) matches web build.
+[Repository banner](assets/banner.jpg) (1280 × 640) doubles as GitHub social preview. [Open Graph image](assets/og.jpg) (1200 × 630) matches web build.
 
 ## Visuals in version 1.5.2
 

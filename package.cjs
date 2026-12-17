@@ -37,7 +37,7 @@ const routes = pages.map(([lang,name])=>{
 })
 const alternates = [...routes,{lang:'x-default',url:base.href}].map(({lang,url})=>
   '<link rel="alternate" hreflang="'+lang+'" href="'+esc(url)+'">').join('\n')
-const image = new URL('og.png',base).href
+const image = new URL('og.jpg',base).href
 for (const [i,[lang,name,genre,description,how,loading,nojs,error]] of pages.entries()){
   const {dir,url} = routes[i]
   const prefix = dir ? '../' : './'
@@ -81,8 +81,8 @@ ${alternates}
 <div id="play">
 <canvas id="canvas" aria-label="${esc(title)}"></canvas>
 <div id="boot" class="drawnui-loader" data-wasm-bytes="${fs.statSync('dist/totipu.wasm').size}" role="progressbar" aria-label="${esc(loading)}">
-<picture><source media="(orientation:portrait)" srcset="${prefix}splash.png">
-<img src="${prefix}og.png" alt="TOTIPU" fetchpriority="high"></picture>
+<picture><source media="(orientation:portrait)" srcset="${prefix}splash.jpg">
+<img src="${prefix}og.jpg" alt="TOTIPU" fetchpriority="high"></picture>
 <noscript>${esc(nojs)}</noscript>
 <div class="loading"><i></i><span data-error="${esc(error)}">${esc(loading)}</span></div></div>
 </div>

@@ -213,14 +213,7 @@ impl Game {
 
         c.restore();
         let label = |txt: &str, x: f32, y: f32, size: f32, col: u32| {
-            let font = Font::from_typeface(
-                if txt == "Totipu" {
-                    self.logo.clone()
-                } else {
-                    self.face.clone()
-                },
-                size,
-            );
+            let font = Font::from_typeface(self.face.clone(), size);
             let (_, b) = font.measure_str(txt, None);
             c.draw_str(
                 txt,
@@ -316,10 +309,18 @@ impl Game {
         c.restore();
         c.save();
         c.translate((-l.edge, 0.));
-        star(c, 32., 40., 16., GOLD);
-        star(c, 43., 25., 6., WHITE);
-        label("Totipu", 108., 41., 35., 0xff412556);
-        label("Totipu", 108., 38., 35., 0xffffedb8);
+        let balance = self.gems().to_string();
+        let width = (balance.len() as f32 * 13. + 60.).clamp(104., 167.);
+        pill(c, 24. + width / 2., 39., width, 36., 18., 0xff394572);
+        pill(c, 24. + width / 2., 39., width - 3., 33., 16.5, 0xff151c43);
+        gem(c, 43., 39., 20.);
+        label(
+            &balance,
+            24. + (width + 34.) / 2.,
+            39.,
+            if balance.len() > 8 { 14. } else { 20. },
+            WHITE,
+        );
         c.restore();
         c.save();
         c.translate((l.edge, 0.));
@@ -407,6 +408,9 @@ impl Game {
                 28.,
                 WHITE,
             );
+            pill(c, 220., 691., 104., 40., 20., 0xee171b49);
+            gem(c, 199., 691., 15.);
+            label(&format!("+{LEVEL_GEMS}"), 239., 691., 22., GOLD);
             pill(c, 220., 624., 232., 58., 29., 0xff9d195d);
             button(
                 620.,
@@ -508,9 +512,23 @@ impl Game {
                         }
                     }
                 } else {
-                    label(icon, x, 688., 27., GOLD)
+                    label(icon, x, 684., 25., GOLD);
+                    pill(c, x, 711., 54., 23., 11.5, 0xff485888);
+                    pill(c, x, 711., 51., 20., 10., 0xff101432);
+                    gem(c, x - 10., 711., 9.);
+                    label(
+                        &HINT_COST.to_string(),
+                        x + 10.,
+                        711.,
+                        14.,
+                        if self.gems() < HINT_COST {
+                            0xffff8eaa
+                        } else {
+                            WHITE
+                        },
+                    )
                 }
-                label(name, x, 732., 14., WHITE)
+                label(name, x, 736., 14., WHITE)
             }
             if self.tips {
                 label(
@@ -611,5 +629,36 @@ fn fluffy(c: &Canvas, p: Pt, scale: f32, talk: f32, happy: bool) {
     }
     star(c, 0., -16., 9., 0xffff992c);
     star(c, 0., -16., 5., GOLD);
+    c.restore();
+}
+fn gem(c: &Canvas, x: f32, y: f32, r: f32) {
+    c.save();
+    c.translate((x, y));
+    c.scale((r, r));
+    let a = (-1., -0.21);
+    let b = (-0.57, -0.79);
+    let d = (0.57, -0.79);
+    let e = (1., -0.21);
+    let f = (0., 0.93);
+    let l = (-0.48, -0.21);
+    let h = (0.48, -0.21);
+    let top = (0., -0.79);
+    let tri = |u: Pt, v: Pt, w: Pt, color| {
+        let mut path = drawnui::skia::PathBuilder::new();
+        path.move_to(u).line_to(v).line_to(w).close();
+        c.draw_path(&path.detach(), &paint(color));
+    };
+    tri(a, e, f, 0xff0f89da);
+    tri(a, b, e, 0xff7afaff);
+    tri(b, d, e, 0xff7afaff);
+    tri(a, b, l, 0xff55d8ff);
+    tri(b, top, l, 0xffe3ffff);
+    tri(l, top, h, 0xffa4ffff);
+    tri(top, d, h, 0xff73ecff);
+    tri(d, e, h, 0xff3fa6ff);
+    tri(a, l, f, 0xff21bdf5);
+    tri(l, h, f, 0xff58f3ff);
+    tri(h, e, f, 0xff2878df);
+    star(c, -0.47, -0.42, 0.39, WHITE);
     c.restore();
 }

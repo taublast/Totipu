@@ -96,11 +96,11 @@ fn keyboard_and_translations() {
     let mut g = Game::new(None);
     let source = [include_str!("art.rs"), include_str!("main.rs")].join("\n");
     let keys = source
-        .split("self.tr(\"")
+        .split(".tr(\"")
         .skip(1)
         .map(|s| s.split('"').next().unwrap())
         .collect::<std::collections::HashSet<_>>();
-    assert_eq!(keys.len(), 22);
+    assert_eq!(keys.len(), 24);
     for lang in 1..=6 {
         g.switch(lang);
         if lang != 1 {
@@ -164,9 +164,6 @@ fn settings_and_progress() {
 #[test]
 fn fonts_cover_all_text() {
     let mut g = Game::new(None);
-    for ch in "Totipu".chars() {
-        assert_ne!(g.logo.unichar_to_glyph(ch as i32), 0)
-    }
     for lang in 1..=6 {
         g.switch(lang);
         let mut text = g.levels().to_string();
@@ -236,6 +233,7 @@ fn button_alignment() {
                 g.settings = mode == 2;
                 g.load(if mode == 1 { 29 } else { 0 });
                 g.found = (1 << g.words.len()) - 1;
+                g.earnings[g.lang] = LEVEL_GEMS;
                 let y = if g.settings { 692. } else { 620. };
                 let c = surface.canvas();
                 g.draw(c, 440. * scale, 780. * scale, 2000.);
@@ -286,11 +284,13 @@ fn responsive_play() {
     ] {
         let mut s = surfaces::raster_n32_premul((w, h)).unwrap();
         g.switch(1);
+        g.earnings = [0; 7];
         g.settings = false;
         for mode in 0..3 {
             g.settings = mode == 1;
             if mode == 2 {
                 g.found = (1 << g.words.len()) - 1;
+                g.earnings[g.lang] = LEVEL_GEMS;
             }
             g.draw(s.canvas(), w as f32, h as f32, 2000.);
             if let Some(dir) = std::env::var_os("TOTIPU_PREVIEW") {
@@ -318,7 +318,10 @@ fn responsive_play() {
         assert_eq!(g.lang, 6);
         tap(&mut g, l.menu.screen(l.back()));
         assert!(!g.settings);
+        g.earnings = [0; 7];
         tap(&mut g, l.wheel.screen((53., 401.)));
+        assert_eq!(g.hints, 0);
+        tap(&mut g, l.wheel.screen((393., 688.)));
         assert_ne!(g.hints, 0);
         for (i, ch) in "КОТ".chars().enumerate() {
             let (x, y) = l
@@ -343,4 +346,53 @@ fn legacy_progress_is_copied_once() {
     fs::remove_file(old).unwrap();
     fs::remove_file(new).unwrap();
     fs::remove_dir(d).unwrap()
+}
+#[test]
+fn gem_rewards_and_purchases() {
+    let path = std::env::temp_dir().join(format!("totipu-gems-{}.save", std::process::id()));
+    fs::write(&path, "0 0 0").unwrap();
+    let mut g = Game::new(Some(path.clone()));
+    g.switch(1);
+    assert_eq!(g.gems(), 3);
+    for i in 0..3 {
+        g.hint(1.);
+        assert_eq!(g.gems(), 2 - i);
+    }
+    let hints = g.hints;
+    g.hint(2.);
+    assert_eq!(g.hints, hints);
+    assert_eq!(g.gems(), 0);
+    for word in ["STAR", "RAT", "ART", "SAT"] {
+        if g.done() {
+            break;
+        }
+        for ch in word.chars() {
+            g.chain
+                .push(g.letters.iter().position(|&c| c == ch).unwrap());
+        }
+        g.submit(4.);
+    }
+    assert!(g.done());
+    assert_eq!(g.gems(), 2);
+    g.hint(5.);
+    assert_eq!(g.gems(), 2);
+    let mut r = Game::new(Some(path.clone()));
+    r.switch(1);
+    assert!(r.done());
+    assert_eq!(r.gems(), 2);
+    r.next();
+    assert_eq!(r.gems(), 2);
+    r.switch(3);
+    r.hint(6.);
+    assert_eq!(r.gems(), 1);
+    r.switch(1);
+    assert_eq!(r.gems(), 1);
+    let mut q = Game::new(Some(path.clone()));
+    q.switch(1);
+    assert_eq!(q.gems(), 1);
+    q.hints = u64::MAX;
+    q.hint(7.);
+    assert_eq!(q.gems(), 1);
+    fs::remove_file(path.with_extension("fr.save")).unwrap();
+    fs::remove_file(path).unwrap();
 }

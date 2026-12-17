@@ -35,15 +35,49 @@ impl Game {
         }
     }
     pub fn progress(&self) -> Option<PathBuf> {
+        self.progress_for(self.lang)
+    }
+    fn progress_for(&self, lang: usize) -> Option<PathBuf> {
         self.save.as_ref().map(|p| {
-            if self.lang == 1 {
+            if lang == 1 {
                 p.clone()
             } else {
-                p.with_extension(format!("{}.save", LANGS[self.lang].0))
+                p.with_extension(format!("{}.save", LANGS[lang].0))
             }
         })
     }
     pub fn restore(&mut self) {
+        // Old saves lack a ledger. Credit completed levels in current run once via fallback.
+        for lang in 1..LANGS.len() {
+            let Some(data) = self
+                .progress_for(lang)
+                .and_then(|p| fs::read_to_string(p).ok())
+            else {
+                continue;
+            };
+            let mut fields = data.split_whitespace();
+            let level = fields
+                .next()
+                .and_then(|n| n.parse::<usize>().ok())
+                .unwrap_or(0);
+            let found = fields
+                .next()
+                .and_then(|n| n.parse::<u32>().ok())
+                .unwrap_or(0);
+            let _hints = fields.next();
+            self.lang = lang;
+            let count = self
+                .levels()
+                .lines()
+                .nth(level)
+                .map(|s| s.split_whitespace().count() - 1);
+            let prior = count.map_or(0, |n| level + usize::from(found == (1 << n) - 1));
+            self.earnings[lang] = fields
+                .next()
+                .and_then(|n| n.parse::<i64>().ok())
+                .filter(|n| n.unsigned_abs() < 1_000_000_000)
+                .unwrap_or(prior as i64 * LEVEL_GEMS);
+        }
         let prefs = self
             .save
             .as_ref()

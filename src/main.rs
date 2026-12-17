@@ -9,6 +9,9 @@ use layout::Layout;
 mod locale;
 use locale::*;
 
+const START_GEMS: i64 = 3;
+const LEVEL_GEMS: i64 = 2;
+const HINT_COST: i64 = 1;
 const LEVELS: &str = include_str!("puzzles.txt");
 type Pt = (f32, f32);
 type Cell = (usize, usize);
@@ -40,7 +43,8 @@ struct Game {
     pending: bool,
     burst: f64,
     face: Typeface,
-    logo: Typeface,
+    // Net earnings per language share one balance. Each change saves alongside its puzzle.
+    earnings: [i64; 7],
     sky: RuntimeEffect,
     cached_sky: Option<(usize, drawnui::skia::Image)>,
     orbit: RuntimeEffect,
@@ -58,7 +62,7 @@ impl Game {
                 .expect("embedded font")
         };
         let face = font(include_bytes!("../fonts/Nunito.ttf"));
-        let logo = font(include_bytes!("../fonts/Lobster.ttf"));
+
         let sky = RuntimeEffect::make_for_shader(include_str!("sky.sksl"), None).unwrap();
         let orbit = RuntimeEffect::make_for_shader(include_str!("orbit.sksl"), None).unwrap();
         let mut g = Self {
@@ -85,7 +89,7 @@ impl Game {
             pending: false,
             burst: -5000.,
             face,
-            logo,
+            earnings: [0; 7],
             sky,
             cached_sky: None,
             orbit,
@@ -122,9 +126,21 @@ impl Game {
         self.until = 0.;
         self.burst = -5000.;
     }
+    fn gems(&self) -> i64 {
+        self.earnings
+            .iter()
+            .fold(START_GEMS, |sum, n| sum.saturating_add(*n))
+            .max(0)
+    }
     fn persist(&self) {
         if let Some(p) = self.progress() {
-            let _ = fs::write(p, format!("{} {} {}", self.level, self.found, self.hints));
+            let _ = fs::write(
+                p,
+                format!(
+                    "{} {} {} {}",
+                    self.level, self.found, self.hints, self.earnings[self.lang]
+                ),
+            );
         }
     }
     fn clear(&mut self) {
@@ -150,6 +166,11 @@ impl Game {
             .flat_map(|w| &w.cells)
             .find(|&&c| !self.shown(c) && !self.hinted(c))
         {
+            if self.gems() < HINT_COST {
+                self.say(self.tr("Out of gems"), t);
+                return;
+            }
+            self.earnings[self.lang] -= HINT_COST;
             self.hints |= 1 << (c.0 + 7 * c.1);
             self.persist();
             self.say(self.tr("Letter revealed"), t)
@@ -201,6 +222,9 @@ impl Game {
                 if w.cells.iter().all(|&c| self.shown(c)) {
                     self.found |= 1 << j;
                 }
+            }
+            if self.done() {
+                self.earnings[self.lang] += LEVEL_GEMS;
             }
             if self.motion {
                 self.burst = t;
@@ -267,7 +291,18 @@ impl App for Game {
                     self.say(self.tr("Shuffled"), t);
                     return;
                 }
-                if near(p, (393., 688.), 33.) || near(p, (53., 401.), 34.) {
+                if near(p, (53., 401.), 34.) {
+                    self.say(
+                        &self
+                            .tr("Tap ? for {n} gem")
+                            .replace("{n}", &HINT_COST.to_string()),
+                        t,
+                    );
+                    return;
+                }
+                if near(p, (393., 688.), 33.)
+                    || ((p.0 - 393.).abs() < 34. && (p.1 - 714.).abs() < 16.)
+                {
                     self.hint(t);
                     return;
                 }

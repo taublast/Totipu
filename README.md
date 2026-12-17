@@ -4,7 +4,7 @@ Offline word puzzles for Windows. Run Totipu.exe or build from source with Rust 
 
 ## Totipu
 
-Tap fluffy Totipu beside prompt to reveal a letter. He speaks in short synthesized syllables on Windows. Toggle Totipu voice in settings independently of animations. Existing Starspell saves and preferences copy over automatically when corresponding Totipu file is missing.
+Tap fluffy Totipu beside prompt to check hint price for free. He speaks in short synthesized syllables on Windows. Toggle Totipu voice in settings independently of animations. Existing Starspell saves and preferences copy over automatically when corresponding Totipu file is missing.
 
 Portrait stacks puzzle and wheel. Square and wide windows place puzzle on left, wheel on right, and settings in two columns. Resize at any time. Active drags cancel on resize.
 
@@ -12,7 +12,7 @@ Portrait stacks puzzle and wheel. Square and wide windows place puzzle on left, 
 
 Drag from letter to letter, then release. Slide back one letter to undo. For English level 1, try S → T → A → R. Each wheel position can be used once per word. Only puzzle answers count. Fully revealed crossings count automatically, except when revealed by hints.
 
-Type letters and press Enter to submit. Backspace removes one letter. Escape clears selection. Enter after completion opens next level. Shuffle rearranges letters. Hint reveals one letter in gold. Both are free.
+Type letters and press Enter to submit. Backspace removes one letter. Escape clears selection. Enter after completion opens next level. Shuffle rearranges letters. Shuffle is free. Tap ? to spend 1 gem and reveal one letter in gold. Each completed level earns 2 gems. Players start with 3 gems shared across languages. Existing saves receive credit for completed levels in current run.
 
 Open settings with top-right sliders or F2. Choose System, English, Español, Français, Português, Srpski (Latin) or Русский. Use arrows and Enter to select, Escape to return. Animation and keyboard tip switches apply across languages. Type using matching keyboard layout, including accents, or trace letters directly.
 
@@ -28,8 +28,8 @@ Run from folder containing Cargo.toml with Rust MSVC toolchain and Visual Studio
 Puzzle data lives in src/puzzles.txt for English and src/<code>.txt for other languages. Each row starts with wheel letters followed by words with three digits after each colon. Digits represent zero-based column, row and direction (1 across, 0 down) within 7 × 7 grid.
 
 
-## Visuals in version 1.3.0
+## Visuals in version 1.4.0
 
-Lobster and Nunito (weight 850) are embedded for offline play. Google Fonts sources and SIL Open Font Licenses are documented in fonts/lobster-OFL.txt and fonts/nunito-OFL.txt.
+Nunito (weight 850) is embedded for offline play. Google Fonts sources and SIL Open Font Licenses are documented in fonts/lobster-OFL.txt and fonts/nunito-OFL.txt.
 
 DrawnUI uses Skia runtime effects in src/sky.sksl, src/orbit.sksl and src/reward.sksl. While playing, water and wheel animate continuously. Above lake horizon, only successful answers and level completion trigger motion. Disable Animations in settings to stop all effects.

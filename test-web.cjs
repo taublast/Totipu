@@ -37,12 +37,6 @@ server.listen(0,'localhost',async()=>{
     for (const mobile of [false,true]) {
       const device = await browser.newPage({viewport:{width:440,height:780},isMobile:mobile,hasTouch:mobile})
       await device.addInitScript(()=>{
-        window.callCount=0
-        // Sound goes through drawnui-audio (Web Audio): count audio outputs it opens.
-        for (const name of ['AudioContext','webkitAudioContext']) {
-          const Real=window[name]; if (!Real) continue
-          window[name]=class extends Real { constructor(...a){ super(...a); window.callCount++ } }
-        }
         localStorage.setItem('Totipu-v1.settings','en false '+new URLSearchParams(location.search).get('tips')+' false')
       })
       const renders = []
@@ -50,14 +44,11 @@ server.listen(0,'localhost',async()=>{
         await device.goto(origin+'/?tips='+tips)
         await device.waitForSelector('#boot',{state:'detached'})
         renders.push(await device.screenshot({clip:{x:90,y:740,width:260,height:30}}))
-        assert.equal(await device.evaluate(()=>window.callCount),0)
         await device.mouse.click(47,688)
-        assert.equal(await device.evaluate(()=>window.callCount),0)
         await device.mouse.click(399,39)
         await device.mouse.click(220,607)
         await device.mouse.click(220,692)
         await device.mouse.click(47,688)
-        assert.ok(await device.evaluate(()=>window.callCount)>=1) // toggle preview starts sound
       }
       assert(renders[0].equals(renders[1]),'Legacy preference changed prompt')
       prompts.push(renders[0])

@@ -559,6 +559,7 @@ fn android_main(app: drawnui::AndroidApp) {
     }
     drawnui::set_android_app(app);
     ANDROID_SAVE.with(|path| path.replace(folder.map(|dir| dir.join("Totipu-v1.save"))));
+    voice::open();
     drawnui::run_sized("TOTIPU", 440., 780., || {
         Box::new(Game::new(ANDROID_SAVE.with(|path| path.borrow().clone())))
     });
@@ -580,6 +581,7 @@ fn main() {
         art::web_assets(&PathBuf::from(dir));
         return;
     }
+    voice::open();
     drawnui::run_sized("TOTIPU", 440., 780., || {
         #[cfg(target_os = "emscripten")]
         return Box::new(Game::new(Some("Totipu-v1.save".into())));

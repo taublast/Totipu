@@ -278,6 +278,16 @@ mod out {
         voice_until: None,
     });
 
+    /// Opens the output at start, as DrawnCPC does: the browser's first tap then unlocks it
+    /// (iOS Safari keeps a context opened later, outside that tap, silent).
+    pub fn open() {
+        if let Ok(mut out) = OUT.lock() {
+            if out.audio.is_none() {
+                out.audio = Audio::open().ok();
+            }
+        }
+    }
+
     pub fn play(is_chime: bool, wav: &[u8]) {
         let Ok(mut out) = OUT.lock() else { return };
         let now = Instant::now();
@@ -309,6 +319,10 @@ pub fn play(kind: Call) {
 pub fn sparkle(count: usize) {
     out::play(true, &shimmer(count));
 }
+#[cfg(not(test))]
+pub use out::open;
+#[cfg(test)]
+pub fn open() {}
 #[cfg(test)]
 pub fn play(_: Call) {}
 #[cfg(test)]

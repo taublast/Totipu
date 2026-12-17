@@ -1,4 +1,8 @@
-![Totipu with glowing letters under northern lights](assets/banner.jpg)
+<p align="center"><img src="assets/banner.jpg" alt="Totipu with glowing letters under northern lights"></p>
+
+<p align="center">Built with <a href="https://github.com/DrawnUi/DrawnUi.Rust">DrawnUI for Rust</a></p>
+
+<p align="center"><a href="https://totipu.drawnui.net"><img src="docs/play-totipu.png" width="240" alt="Play TOTIPU"></a></p>
 
 # TOTIPU
 
@@ -6,7 +10,7 @@ Connect letters to fill crossword grids with Totipu, your fluffy puzzle companio
 
 Scenery changes every five levels, from wildflower meadows and blossom groves to crystal peaks and floating islands. Turn off animations in settings to freeze water, grass and insects.
 
-Built with Rust and DrawnUI 1.8.7 for Android, Windows and browsers. Run `Totipu.exe` for offline play or build from source using instructions below.
+Built with Rust and DrawnUI 1.8.7 for Android, iPhone, Windows and browsers. Play in your browser at [totipu.drawnui.net](https://totipu.drawnui.net). Run `Totipu.exe` for offline play or build from source using instructions below.
 
 ## Meet TOTIPU
 

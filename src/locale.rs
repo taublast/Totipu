@@ -148,6 +148,7 @@ impl Game {
         self.pending = false;
         self.until = 0.;
         self.burst = -5000.;
+        self.placed = 0;
         self.focus = self.choice;
         self.settings = !self.settings;
     }

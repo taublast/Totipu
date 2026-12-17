@@ -112,8 +112,7 @@ impl Game {
         }
         let l = Layout::new(w, h);
         if self.layout != l && self.drag.is_some() {
-            self.drag = None;
-            self.chain.clear();
+            self.clear();
         }
         self.layout = l;
         c.save();
@@ -340,6 +339,9 @@ impl Game {
         c.restore();
         c.restore();
         l.board.apply(c);
+        let target = self.preview();
+        let age = (t - self.placed_at) as f32;
+        let happy = self.placed != 0 && (0.0..1000.).contains(&age);
         let n = self.words.len() as f32;
         pill(c, 220., 79., n * 31. + 12., 17., 8.5, 0xbc091332);
         for i in 0..self.words.len() {
@@ -350,7 +352,9 @@ impl Game {
                 25.,
                 5.,
                 3.,
-                if self.found & (1 << i) != 0 {
+                if target == Some(i) {
+                    MINT
+                } else if self.found & (1 << i) != 0 {
                     GOLD
                 } else {
                     0x91becff4
@@ -365,6 +369,56 @@ impl Game {
         let cols = 1. + cells().map(|((x, _), _)| x).max().unwrap() as f32;
         let rows = 1. + cells().map(|((_, y), _)| y).max().unwrap() as f32;
         let a = (270. / rows).min(335. / cols).min(57.);
+        let cell_center = |(cx, cy): Cell| {
+            (
+                220. + (cx as f32 - (cols - 1.) / 2.) * a,
+                234. + (cy as f32 - (rows - 1.) / 2.) * a,
+            )
+        };
+        let hovered = self.drag.map(|p| l.board.local(l.wheel.screen(p)));
+        let mut over_target = false;
+        if let Some(i) = target {
+            let path = &self.words[i].cells;
+            over_target = hovered.is_some_and(|p| {
+                path.iter()
+                    .any(|&cell| near(p, cell_center(cell), a * 0.78))
+            });
+            // Draw beneath grid and prompt. The wheel redraws its own clipped segment
+            // above the orbit shader, so the two halves meet across both layouts.
+            if let Some(p) = self.drag {
+                c.save();
+                let origin = l.board.local(l.wheel.origin);
+                c.translate(origin);
+                let scale = l.wheel.scale / l.board.scale;
+                c.scale((scale, scale));
+                c.clip_rect(
+                    Rect::from_xywh(52., 429., 336., 320.),
+                    drawnui::skia::ClipOp::Difference,
+                    false,
+                );
+                trail(c, self.pos(*self.chain.last().unwrap()), p, over_target);
+                c.restore();
+            }
+            let start = cell_center(path[0]);
+            let end = cell_center(*path.last().unwrap());
+            let width = (end.0 - start.0).abs() + a;
+            let height = (end.1 - start.1).abs() + a;
+            for (pad, col) in [
+                (13., 0x4429ffef),
+                (6., 0x9932eadf),
+                (1., if over_target { GOLD } else { MINT }),
+            ] {
+                pill(
+                    c,
+                    (start.0 + end.0) * 0.5,
+                    (start.1 + end.1) * 0.5,
+                    width + pad,
+                    height + pad,
+                    0.21 * a + pad / 2.,
+                    col,
+                );
+            }
+        }
         let mut seen = 0u64;
         for (cell, ch) in cells() {
             let bit = 1u64 << (cell.0 + 7 * cell.1);
@@ -372,19 +426,72 @@ impl Game {
                 continue;
             }
             seen |= bit;
-            let x = 220. + (cell.0 as f32 - (cols - 1.) / 2.) * a;
-            let y = 234. + (cell.1 as f32 - (rows - 1.) / 2.) * a;
+            let (x, y) = cell_center(cell);
+            let ghost = target.is_some_and(|i| self.words[i].cells.contains(&cell));
+            let landing = if happy && animate {
+                self.words
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| self.placed & (1 << i) != 0)
+                    .filter_map(|(_, w)| w.cells.iter().position(|&at| at == cell))
+                    .min()
+                    .map(|n| age - 62. * n as f32)
+            } else {
+                None
+            };
             let found = self.shown(cell);
             let hint = self.hinted(cell);
-            jewel(c, x, y, a - 5., a * 0.21, found, hint);
-            if found || hint {
+            c.save();
+            if let Some(ms) = landing {
+                let u = (ms / 290.).clamp(0., 1.);
+                let scale = 1. - 0.21 * (1. - u) + 0.19 * (u * std::f32::consts::PI).sin();
+                c.translate((x, y - 7. * (1. - u)));
+                c.scale((scale, scale));
+                c.translate((-x, -y));
+            }
+            if ghost && !found {
+                pill(c, x, y, a - 5., a - 5., a * 0.19, 0xff117e94);
+                pill(
+                    c,
+                    x,
+                    y - 1.,
+                    a - 6.,
+                    a - 7.,
+                    a * 0.18,
+                    if over_target { 0xffffefbc } else { 0xffadfff2 },
+                );
+            } else {
+                jewel(c, x, y, a - 5., a * 0.21, found, hint);
+            }
+            if found || hint || ghost {
                 label(
                     &ch.to_string(),
                     x,
                     y - 1.,
                     a * 0.56,
-                    if found { WHITE } else { NIGHT },
+                    if found {
+                        WHITE
+                    } else if ghost {
+                        0xff075467
+                    } else {
+                        NIGHT
+                    },
                 )
+            }
+            c.restore();
+            if let Some(ms) = landing {
+                if (0.0..410.).contains(&ms) {
+                    let u = ms / 410.;
+                    for (dx, dy) in [(-0.45, -0.44), (0.44, 0.41), (0.38, -0.47)] {
+                        star(
+                            c,
+                            x + dx * a * (0.78 + u),
+                            y + dy * a * (0.78 + u),
+                            9. * (1. - u),
+                            GOLD,
+                        );
+                    }
+                }
             }
         }
         c.restore();
@@ -395,7 +502,7 @@ impl Game {
             0.
         };
         if self.done() {
-            fluffy(c, (220., 479.), 1.65, talk, true);
+            cheer(c, (220., 479.), 1.65, talk, true, animate, age);
             let last = self.level + 1 == self.levels().lines().count();
             label(
                 if last {
@@ -439,12 +546,18 @@ impl Game {
                 401.,
                 294.,
                 40.,
-                if word.is_empty() { 0xdd121536 } else { PINK },
+                if word.is_empty() {
+                    0xdd121536
+                } else if target.is_some() {
+                    0xff036a76
+                } else {
+                    PINK
+                },
                 msg,
                 if word.is_empty() { 17. } else { 23. },
             );
             c.restore();
-            fluffy(c, (53., 401.), 0.92, talk, false);
+            cheer(c, (53., 401.), 0.92, talk, happy, animate, age);
             let center = (220., 581.);
             effect(
                 c,
@@ -478,7 +591,17 @@ impl Game {
             star(c, 220., 581., 25., GOLD);
             star(c, 220., 581., 14., WHITE);
             for (j, &i) in self.chain.iter().enumerate() {
-                let b = self.chain.get(j + 1).map(|&n| self.pos(n)).or(self.drag);
+                let next = self.chain.get(j + 1);
+                if next.is_none() && target.is_some() {
+                    if let Some(p) = self.drag {
+                        c.save();
+                        c.clip_rect(Rect::from_xywh(52., 429., 336., 320.), None, false);
+                        trail(c, self.pos(i), p, over_target);
+                        c.restore();
+                    }
+                    continue;
+                }
+                let b = next.map(|&n| self.pos(n)).or(self.drag);
                 if let Some(end) = b {
                     line(c, self.pos(i), end, 22., 0x55ff4582);
                     line(c, self.pos(i), end, 12., PINK);
@@ -661,4 +784,59 @@ fn gem(c: &Canvas, x: f32, y: f32, r: f32) {
     tri(h, e, f, 0xff2878df);
     star(c, -0.47, -0.42, 0.39, WHITE);
     c.restore();
+}
+const MINT: u32 = 0xff55ffde;
+fn cheer(c: &Canvas, (x, y): Pt, size: f32, talk: f32, happy: bool, animate: bool, age: f32) {
+    let u = (age / 850.).clamp(0., 1.);
+    let bounce = if animate && happy {
+        (u * std::f32::consts::TAU).sin().abs() * (1. - u)
+    } else {
+        0.
+    };
+    fluffy(
+        c,
+        (x, y - 14. * bounce),
+        size * (1. + 0.12 * bounce),
+        talk,
+        happy,
+    );
+    if happy && animate && u < 1. {
+        for (dx, dy) in [(-24., -26.), (20., -35.), (-5., -41.)] {
+            let r = size * (1. - u) * 7.;
+            let a = x + dx * size;
+            let b = y + dy * size - 28. * u;
+            let mut path = drawnui::skia::PathBuilder::new();
+            path.move_to((a, b + r))
+                .cubic_to(
+                    (a - 2. * r, b - r * 0.5),
+                    (a - r * 0.5, b - 1.4 * r),
+                    (a, b - r * 0.45),
+                )
+                .cubic_to(
+                    (a + r * 0.5, b - 1.4 * r),
+                    (a + 2. * r, b - r * 0.5),
+                    (a, b + r),
+                )
+                .close();
+            c.draw_path(&path.detach(), &paint(0xffff538d));
+            disk(c, (a - r * 0.52, b - r * 0.38), r * 0.16, WHITE);
+        }
+    }
+}
+
+fn trail(c: &Canvas, start: Pt, p: Pt, over_target: bool) {
+    let d = (p.0 - start.0).hypot(p.1 - start.1);
+    if d <= 35. {
+        return;
+    }
+    let count = (d / 12.).clamp(1., 160.) as usize;
+    for n in 1..=count {
+        let f = n as f32 / count as f32;
+        let q = (start.0 + (p.0 - start.0) * f, start.1 + (p.1 - start.1) * f);
+        disk(c, q, 4., 0x6632dcdc);
+        disk(c, q, 2., if over_target { GOLD } else { MINT });
+    }
+    if !over_target {
+        star(c, p.0, p.1, 10., MINT);
+    }
 }

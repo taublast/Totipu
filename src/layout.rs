@@ -24,7 +24,6 @@ impl Region {
         c.translate(self.origin);
         c.scale((self.scale, self.scale));
     }
-    #[cfg(test)]
     pub fn screen(self, p: Pt) -> Pt {
         (
             self.origin.0 + p.0 * self.scale,

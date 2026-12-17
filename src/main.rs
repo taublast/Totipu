@@ -35,6 +35,10 @@ struct Game {
     hints: u64,
     chain: Vec<usize>,
     drag: Option<Pt>,
+    // Last complete selection protects against crossing another node en route to grid.
+    candidate: Option<(Vec<usize>, f64)>,
+    placed: u32,
+    placed_at: f64,
     layout: Layout,
     voice: bool,
     speech: f64,
@@ -81,6 +85,9 @@ impl Game {
             hints: 0,
             chain: vec![],
             drag: None,
+            candidate: None,
+            placed: 0,
+            placed_at: -5000.,
             layout: Layout::new(440., 780.),
             voice: true,
             speech: -5000.,
@@ -125,6 +132,7 @@ impl Game {
         self.clear();
         self.until = 0.;
         self.burst = -5000.;
+        self.placed = 0;
     }
     fn gems(&self) -> i64 {
         self.earnings
@@ -146,6 +154,7 @@ impl Game {
     fn clear(&mut self) {
         self.chain.clear();
         self.drag = None;
+        self.candidate = None;
     }
     fn done(&self) -> bool {
         self.found.count_ones() as usize == self.words.len()
@@ -179,6 +188,27 @@ impl Game {
         }
         self.found != before
     }
+    fn preview(&self) -> Option<usize> {
+        if self.chain.is_empty() {
+            return None;
+        }
+        self.words.iter().enumerate().position(|(i, w)| {
+            self.found & (1 << i) == 0
+                && w.answer
+                    .chars()
+                    .eq(self.chain.iter().map(|&n| self.letters[n]))
+        })
+    }
+    fn place(&mut self, submitted: Option<usize>, t: f64) {
+        let before = self.found;
+        if self.resolve_words(submitted) {
+            self.placed = self.found & !before;
+            self.placed_at = t;
+            if self.motion {
+                self.burst = t;
+            }
+        }
+    }
     fn hint(&mut self, t: f64) {
         if let Some(&c) = self
             .words
@@ -192,9 +222,7 @@ impl Game {
             }
             self.earnings[self.lang] -= HINT_COST;
             self.hints |= 1 << (c.0 + 7 * c.1);
-            if self.resolve_words(None) && self.motion {
-                self.burst = t;
-            }
+            self.place(None, t);
             self.persist();
             self.say(self.tr("Letter revealed"), t)
         } else {
@@ -240,10 +268,7 @@ impl Game {
                 self.say(self.tr("Already found"), t);
                 return;
             }
-            self.resolve_words(Some(i));
-            if self.motion {
-                self.burst = t;
-            }
+            self.place(Some(i), t);
             self.say(&format!("{word}  ·  {}", self.tr("Great job!")), t);
             self.persist()
         } else if word.chars().count() > 1 {
@@ -328,10 +353,23 @@ impl App for Game {
             }
             P::Move | P::Up if self.drag.is_some() => {
                 let (x, y) = self.drag.unwrap();
+                // A quick drag away from wheel can pass over unused letters.
+                // Only restore last match on exit, never on ordinary wheel release.
+                if self.preview().is_some() {
+                    self.candidate = Some((self.chain.clone(), t));
+                }
                 let steps = ((x - p.0).hypot(y - p.1) / 10.).ceil().clamp(1., 100.) as usize;
                 for i in 1..=steps {
                     let u = i as f32 / steps as f32;
                     self.pick((x + (p.0 - x) * u, y + (p.1 - y) * u))
+                }
+                let towards_grid = if l.wide { p.0 < 67. } else { p.1 < 428. };
+                if towards_grid && self.preview().is_none() {
+                    if let Some((valid, when)) = &self.candidate {
+                        if t - *when < 220. {
+                            self.chain.clone_from(valid);
+                        }
+                    }
                 }
                 self.drag = Some(p);
                 if matches!(k, P::Up) {

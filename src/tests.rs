@@ -464,3 +464,101 @@ fn hints_finish_every_puzzle() {
         }
     }
 }
+#[test]
+fn drag_preview_and_placement() {
+    use drawnui::skia::{EncodedImageFormat, surfaces};
+    for (w, h) in [(440, 780), (844, 390)] {
+        let mut g = Game::new(None);
+        g.switch(1);
+        let mut s = surfaces::raster_n32_premul((w, h)).unwrap();
+        let mut render = |g: &mut Game, t: f64, name: &str| {
+            g.draw(s.canvas(), w as f32, h as f32, t);
+            if let Some(dir) = std::env::var_os("TOTIPU_PREVIEW") {
+                let data = s
+                    .image_snapshot()
+                    .encode(None, EncodedImageFormat::PNG, 100)
+                    .unwrap();
+                fs::write(
+                    PathBuf::from(dir).join(format!("Board{w}-{name}.png")),
+                    data.as_bytes(),
+                )
+                .unwrap();
+            }
+        };
+        render(&mut g, 100., "start");
+        let l = g.layout;
+        for (j, i) in [2, 1, 0, 3].into_iter().enumerate() {
+            let (x, y) = l.wheel.screen(g.pos(i));
+            g.pointer(
+                if j == 0 { P::Down } else { P::Move },
+                x,
+                y,
+                200. + j as f64 * 50.,
+            );
+        }
+        assert_eq!(g.preview(), Some(0));
+        assert_eq!(g.found, 0);
+        let (x, y) = l.board.screen((220., 234.));
+        g.pointer(P::Move, x, y, 450.);
+        assert_eq!(g.preview(), Some(0));
+        assert_eq!(g.found, 0);
+        render(&mut g, 465., "hover");
+        if w == 440
+            && let Some(dir) = std::env::var_os("TOTIPU_DEMO")
+        {
+            let mut s = surfaces::raster_n32_premul((440, 780)).unwrap();
+            let mut draw_frame = |g: &mut Game, n: usize| {
+                g.draw(s.canvas(), 440., 780., 500. + n as f64 * 50.);
+                let data = s
+                    .image_snapshot()
+                    .encode(None, EncodedImageFormat::PNG, 100)
+                    .unwrap();
+                fs::write(
+                    PathBuf::from(&dir).join(format!("demo{n:02}.png")),
+                    data.as_bytes(),
+                )
+                .unwrap();
+            };
+            // Separate instance keeps preview generation independent from input assertions.
+            let mut demo = Game::new(None);
+            demo.switch(1);
+            let mut from = demo.pos(2);
+            demo.pointer(P::Down, from.0, from.1, 500.);
+            for n in 0usize..56 {
+                let (to, part) = match n {
+                    0..=5 => (demo.pos(1), n as f32 / 5.),
+                    6..=10 => (demo.pos(0), (n - 5) as f32 / 5.),
+                    11..=15 => (demo.pos(3), (n - 10) as f32 / 5.),
+                    16..=28 => ((220., 234.), (n.saturating_sub(20) as f32) / 8.),
+                    _ => ((220., 234.), 1.),
+                };
+                let q = (
+                    from.0 + (to.0 - from.0) * part,
+                    from.1 + (to.1 - from.1) * part,
+                );
+                demo.pointer(
+                    if n == 33 { P::Up } else { P::Move },
+                    q.0,
+                    q.1,
+                    500. + n as f64 * 50.,
+                );
+                if part == 1. {
+                    from = to;
+                }
+                draw_frame(&mut demo, n);
+            }
+        }
+        g.pointer(P::Up, x, y, 500.);
+        assert_eq!(g.found, 1);
+        assert_eq!(g.placed, 1);
+        assert_eq!(g.preview(), None);
+        render(&mut g, 690., "cheer");
+        g.key(KeyKind::Char, "", "star", Modifiers::default(), false);
+        assert_eq!(g.preview(), None);
+        g.clear();
+        g.key(KeyKind::Char, "", "rat", Modifiers::default(), false);
+        assert!(g.preview().is_some());
+        g.key(KeyKind::Down, "Backspace", "", Modifiers::default(), false);
+        assert_eq!(g.preview(), None);
+    }
+}

@@ -1,6 +1,12 @@
-# Starspell
+# Totipu
 
-Offline word puzzles for Windows. Run Starspell.exe or build from source with Rust and DrawnUI 1.8.5.
+Offline word puzzles for Windows. Run Totipu.exe or build from source with Rust and DrawnUI 1.8.5.
+
+## Totipu
+
+Tap fluffy Totipu beside prompt to reveal a letter. He speaks in short synthesized syllables on Windows. Toggle Totipu voice in settings independently of animations. Existing Starspell saves and preferences copy over automatically when corresponding Totipu file is missing.
+
+Portrait stacks puzzle and wheel. Square and wide windows place puzzle on left, wheel on right, and settings in two columns. Resize at any time. Active drags cancel on resize.
 
 ## Play
 
@@ -10,7 +16,7 @@ Type letters and press Enter to submit. Backspace removes one letter. Escape cle
 
 Open settings with top-right sliders or F2. Choose System, English, Español, Français, Português, Srpski (Latin) or Русский. Use arrows and Enter to select, Escape to return. Animation and keyboard tip switches apply across languages. Type using matching keyboard layout, including accents, or trace letters directly.
 
-Each language has 30 levels. Progress saves separately per language. Preferences use Starspell-v1.settings and additional languages use Starspell-v1.<code>.save in %LOCALAPPDATA%. English progress saves in **%LOCALAPPDATA%\Starspell-v1.save**. Play again after level 30 restarts from level 1.
+Each language has 30 levels. Progress saves separately per language. Preferences use Totipu-v1.settings and additional languages use Totipu-v1.<code>.save in %LOCALAPPDATA%. English progress saves in **%LOCALAPPDATA%\Totipu-v1.save**. Play again after level 30 restarts from level 1.
 
 ## Build and test
 
@@ -22,7 +28,7 @@ Run from folder containing Cargo.toml with Rust MSVC toolchain and Visual Studio
 Puzzle data lives in src/puzzles.txt for English and src/<code>.txt for other languages. Each row starts with wheel letters followed by words with three digits after each colon. Digits represent zero-based column, row and direction (1 across, 0 down) within 7 × 7 grid.
 
 
-## Visuals in version 1.2.3
+## Visuals in version 1.3.0
 
 Lobster and Nunito (weight 850) are embedded for offline play. Google Fonts sources and SIL Open Font Licenses are documented in fonts/lobster-OFL.txt and fonts/nunito-OFL.txt.
 

@@ -40,7 +40,7 @@ fn all_puzzles() {
 }
 #[test]
 fn save_and_reopen() {
-    let path = std::env::temp_dir().join(format!("starspell-{}.test", std::process::id()));
+    let path = std::env::temp_dir().join(format!("totipu-{}.test", std::process::id()));
     let mut g = Game::new(Some(path.clone()));
     g.switch(1);
     g.hint(1.);
@@ -63,7 +63,7 @@ fn save_and_reopen() {
 #[test]
 fn preview() {
     use drawnui::skia::{EncodedImageFormat, surfaces};
-    let Some(dir) = std::env::var_os("STARSPELL_PREVIEW") else {
+    let Some(dir) = std::env::var_os("TOTIPU_PREVIEW") else {
         return;
     };
     let mut g = Game::new(None);
@@ -100,7 +100,7 @@ fn keyboard_and_translations() {
         .skip(1)
         .map(|s| s.split('"').next().unwrap())
         .collect::<std::collections::HashSet<_>>();
-    assert_eq!(keys.len(), 21);
+    assert_eq!(keys.len(), 22);
     for lang in 1..=6 {
         g.switch(lang);
         if lang != 1 {
@@ -130,7 +130,7 @@ fn keyboard_and_translations() {
 }
 #[test]
 fn settings_and_progress() {
-    let path = std::env::temp_dir().join(format!("starspell-menu-{}.save", std::process::id()));
+    let path = std::env::temp_dir().join(format!("totipu-menu-{}.save", std::process::id()));
     fs::write(&path, "1 1 8").unwrap();
     let mut g = Game::new(Some(path.clone()));
     g.pointer(P::Down, 399., 39., 0.);
@@ -140,7 +140,7 @@ fn settings_and_progress() {
     g.pointer(P::Down, 220., row(5), 2.);
     assert_eq!(g.tr("Settings"), "Podešavanja");
     assert_eq!((g.level, g.found, g.hints), (0, 0, 0));
-    for i in [7, 8] {
+    for i in [7, 8, 9] {
         g.pointer(P::Down, 352., row(i), 3.)
     }
     g.pointer(P::Down, 220., 692., 4.);
@@ -148,7 +148,7 @@ fn settings_and_progress() {
     g.hint(5.);
     let mut r = Game::new(Some(path.clone()));
     assert_eq!(r.choice, 5);
-    assert!(!r.motion && !r.tips);
+    assert!(!r.motion && !r.tips && !r.voice);
     assert_eq!(r.hints, g.hints);
     assert_ne!(r.hints, 0);
     r.switch(1);
@@ -164,7 +164,7 @@ fn settings_and_progress() {
 #[test]
 fn fonts_cover_all_text() {
     let mut g = Game::new(None);
-    for ch in "Starspell".chars() {
+    for ch in "Totipu".chars() {
         assert_ne!(g.logo.unichar_to_glyph(ch as i32), 0)
     }
     for lang in 1..=6 {
@@ -257,7 +257,7 @@ fn button_alignment() {
                     "lang {lang} mode {mode} scale {scale} offset {delta}"
                 );
                 if lang == 6 && mode == 0 && scale == 1.25 {
-                    if let Some(dir) = std::env::var_os("STARSPELL_PREVIEW") {
+                    if let Some(dir) = std::env::var_os("TOTIPU_PREVIEW") {
                         let image = surface
                             .image_snapshot_with_bounds(drawnui::skia::IRect::from_xywh(
                                 112, 724, 327, 100,
@@ -270,4 +270,77 @@ fn button_alignment() {
             }
         }
     }
+}
+#[test]
+fn responsive_play() {
+    use drawnui::skia::{EncodedImageFormat, surfaces};
+    let mut g = Game::new(None);
+    for (w, h) in [
+        (360, 800),
+        (768, 1024),
+        (640, 640),
+        (844, 390),
+        (1024, 600),
+        (960, 400),
+        (375, 667),
+    ] {
+        let mut s = surfaces::raster_n32_premul((w, h)).unwrap();
+        g.switch(1);
+        g.settings = false;
+        for mode in 0..3 {
+            g.settings = mode == 1;
+            if mode == 2 {
+                g.found = (1 << g.words.len()) - 1;
+            }
+            g.draw(s.canvas(), w as f32, h as f32, 2000.);
+            if let Some(dir) = std::env::var_os("TOTIPU_PREVIEW") {
+                let data = s
+                    .image_snapshot()
+                    .encode(None, EncodedImageFormat::PNG, 100)
+                    .unwrap();
+                fs::write(
+                    PathBuf::from(dir).join(format!("Board{w}-{mode}.png")),
+                    data.as_bytes(),
+                )
+                .unwrap();
+            }
+        }
+        let l = g.layout;
+        let tap = |g: &mut Game, (x, y): Pt| {
+            assert!(x > 0. && x < w as f32 && y > 0. && y < h as f32);
+            g.pointer(P::Down, x, y, 2200.);
+        };
+        tap(&mut g, l.wheel.screen((220., 620.)));
+        assert_eq!(g.level, 1);
+        tap(&mut g, l.header.screen(l.gear()));
+        assert!(g.settings);
+        tap(&mut g, l.menu.screen(l.option(6)));
+        assert_eq!(g.lang, 6);
+        tap(&mut g, l.menu.screen(l.back()));
+        assert!(!g.settings);
+        tap(&mut g, l.wheel.screen((53., 401.)));
+        assert_ne!(g.hints, 0);
+        for (i, ch) in "КОТ".chars().enumerate() {
+            let (x, y) = l
+                .wheel
+                .screen(g.pos(g.letters.iter().position(|&a| a == ch).unwrap()));
+            g.pointer([P::Down, P::Move, P::Up][i], x, y, 2300.);
+        }
+        assert!(g.found != 0);
+    }
+}
+#[test]
+fn legacy_progress_is_copied_once() {
+    let d = std::env::temp_dir().join(format!("totipu-migration-{}", std::process::id()));
+    fs::create_dir(&d).unwrap();
+    let old = d.join("Starspell-v1.sr.save");
+    fs::write(&old, "4 1 0").unwrap();
+    let new = save_path(d.clone()).with_extension("sr.save");
+    assert_eq!(fs::read_to_string(&new).unwrap(), "4 1 0");
+    fs::write(&new, "7 0 0").unwrap();
+    save_path(d.clone());
+    assert_eq!(fs::read_to_string(&new).unwrap(), "7 0 0");
+    fs::remove_file(old).unwrap();
+    fs::remove_file(new).unwrap();
+    fs::remove_dir(d).unwrap()
 }

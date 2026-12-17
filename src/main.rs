@@ -3,6 +3,9 @@ use drawnui::skia::{Data, FontMgr, RuntimeEffect, Typeface};
 use drawnui::{App, Frame, KeyKind, Modifiers, PointerKind as P};
 use std::{fs, path::PathBuf};
 mod art;
+mod layout;
+mod voice;
+use layout::Layout;
 mod locale;
 use locale::*;
 
@@ -29,8 +32,9 @@ struct Game {
     hints: u64,
     chain: Vec<usize>,
     drag: Option<Pt>,
-    scale: f32,
-    offset: Pt,
+    layout: Layout,
+    voice: bool,
+    speech: f64,
     msg: String,
     until: f64,
     pending: bool,
@@ -73,8 +77,9 @@ impl Game {
             hints: 0,
             chain: vec![],
             drag: None,
-            scale: 1.,
-            offset: (0., 0.),
+            layout: Layout::new(440., 780.),
+            voice: true,
+            speech: -5000.,
             msg: String::new(),
             until: 0.,
             pending: false,
@@ -170,6 +175,16 @@ impl Game {
         self.chain.iter().map(|&i| self.letters[i]).collect()
     }
     fn say(&mut self, msg: &str, t: f64) {
+        self.speech = t;
+        if self.voice {
+            voice::speak(if self.done() {
+                2
+            } else if self.burst == t {
+                1
+            } else {
+                0
+            })
+        }
         self.msg = msg.into();
         self.until = t + 1250.;
     }
@@ -211,23 +226,23 @@ impl App for Game {
         (self.motion && !self.settings) || f.time_ms < self.until
     }
     fn pointer(&mut self, k: P, x: f32, y: f32, t: f64) {
-        let p = (
-            (x - self.offset.0) / self.scale,
-            (y - self.offset.1) / self.scale,
-        );
+        let l = self.layout;
+        let screen = (x, y);
+        let p = l.wheel.local(screen);
         match k {
             P::Down => {
                 if self.settings {
-                    if (p.0 - 220.).abs() < 172. {
-                        if let Some(i) = (0..9).find(|&i| (p.1 - row(i)).abs() < 24.) {
-                            self.setting(i)
-                        } else if (p.1 - 692.).abs() < 29. {
-                            self.toggle_menu()
-                        }
+                    let q = l.menu.local(screen);
+                    let hit =
+                        |(a, b): Pt, w: f32, h: f32| (q.0 - a).abs() < w && (q.1 - b).abs() < h;
+                    if let Some(i) = (0..10).find(|&i| hit(l.option(i), 170., 24.)) {
+                        self.setting(i)
+                    } else if hit(l.back(), 148., 27.) {
+                        self.toggle_menu()
                     }
                     return;
                 }
-                if near(p, (399., 39.), 26.) {
+                if near(l.header.local(screen), l.gear(), 26.) {
                     self.toggle_menu();
                     return;
                 }
@@ -252,7 +267,7 @@ impl App for Game {
                     self.say(self.tr("Shuffled"), t);
                     return;
                 }
-                if near(p, (393., 688.), 33.) {
+                if near(p, (393., 688.), 33.) || near(p, (53., 401.), 34.) {
                     self.hint(t);
                     return;
                 }
@@ -304,8 +319,8 @@ impl App for Game {
         if self.settings {
             match key {
                 "Escape" => self.toggle_menu(),
-                "ArrowUp" => self.focus = (self.focus + 9) % 10,
-                "ArrowDown" | "Tab" => self.focus = (self.focus + 1) % 10,
+                "ArrowUp" => self.focus = (self.focus + 10) % 11,
+                "ArrowDown" | "Tab" => self.focus = (self.focus + 1) % 11,
                 "Enter" | "Space" => self.setting(self.focus),
                 _ => return false,
             }
@@ -328,15 +343,31 @@ impl App for Game {
         true
     }
 }
+fn save_path(dir: PathBuf) -> PathBuf {
+    let base = dir.join("Totipu-v1.save");
+    let old = dir.join("Starspell-v1.save");
+    for ext in [
+        "settings", "save", "es.save", "fr.save", "pt.save", "sr.save", "ru.save",
+    ] {
+        let target = base.with_extension(ext);
+        if let Ok(data) = fs::read(old.with_extension(ext)) {
+            if let Ok(mut file) = fs::File::create_new(target) {
+                use std::io::Write;
+                let _ = file.write_all(&data);
+            }
+        }
+    }
+    base
+}
 fn main() {
     // Keep both licenses in standalone binary as well as source distribution.
     std::hint::black_box((
         include_str!("../fonts/lobster-OFL.txt"),
         include_str!("../fonts/nunito-OFL.txt"),
     ));
-    drawnui::run_sized("Starspell", 440., 780., || {
+    drawnui::run_sized("Totipu", 440., 780., || {
         Box::new(Game::new(
-            std::env::var_os("LOCALAPPDATA").map(|s| PathBuf::from(s).join("Starspell-v1.save")),
+            std::env::var_os("LOCALAPPDATA").map(|s| save_path(PathBuf::from(s))),
         ))
     });
 }

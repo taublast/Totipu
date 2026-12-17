@@ -18,7 +18,7 @@ pub fn system() -> usize {
         .unwrap_or(1)
 }
 pub fn row(i: usize) -> f32 {
-    155. + i as f32 * 52. + if i >= 7 { 21. } else { 0. }
+    152. + i as f32 * 51. + if i >= 7 { 21. } else { 0. }
 }
 impl Game {
     pub fn tr(&self, key: &'static str) -> &'static str {
@@ -53,6 +53,7 @@ impl Game {
         let code = items.next().unwrap_or("auto");
         self.motion = items.next() != Some("false");
         self.tips = items.next() != Some("false");
+        self.voice = items.next() != Some("false");
         self.switch(LANGS.iter().position(|l| l.0 == code).unwrap_or(0));
     }
     pub fn switch(&mut self, i: usize) {
@@ -84,6 +85,12 @@ impl Game {
             0..=6 => self.switch(i),
             7 => self.motion = !self.motion,
             8 => self.tips = !self.tips,
+            9 => {
+                self.voice = !self.voice;
+                if self.voice {
+                    voice::speak(0)
+                }
+            }
             _ => {
                 self.settings = false;
                 return;
@@ -92,7 +99,10 @@ impl Game {
         if let Some(p) = &self.save {
             let _ = fs::write(
                 p.with_extension("settings"),
-                format!("{} {} {}", LANGS[self.choice].0, self.motion, self.tips),
+                format!(
+                    "{} {} {} {}",
+                    LANGS[self.choice].0, self.motion, self.tips, self.voice
+                ),
             );
         }
     }

@@ -106,12 +106,18 @@ impl Game {
     pub fn draw(&mut self, c: &Canvas, w: f32, h: f32, t: f64) {
         c.clear(Color::from(NIGHT));
         c.save();
-        let s = (w / 440.).min(h / 780.).max(0.001);
-        self.scale = s;
-        self.offset = ((w - s * 440.) / 2., (h - s * 780.) / 2.);
-        c.translate(self.offset);
-        c.scale((s, s));
-        c.clip_rect(Rect::from_wh(440., 780.), None, false);
+        if w <= 0. || h <= 0. {
+            c.restore();
+            return;
+        }
+        let l = Layout::new(w, h);
+        if self.layout != l && self.drag.is_some() {
+            self.drag = None;
+            self.chain.clear();
+        }
+        self.layout = l;
+        c.save();
+        c.scale((w / 440., l.horizon / 429.));
         // Separate clocks at lake horizon. Upper scene never follows idle time.
         let sky_phase = 2.0_f32;
         let animate = self.motion && !self.settings;
@@ -137,13 +143,45 @@ impl Game {
             }
             c.draw_image(&self.cached_sky.as_ref().unwrap().1, (0., 0.), None);
         }
-        effect(
-            c,
-            &self.sky,
-            Rect::from_xywh(0., 429., 440., 351.),
-            time,
-            theme as f32,
+        c.restore();
+        c.save();
+        c.translate((0., l.horizon));
+        c.scale((w / 440., (h - l.horizon) / 351.));
+        c.translate((0., -429.));
+        // Keep water behind crossword still when panels sit side by side.
+        let lake = Rect::from_xywh(0., 429., 440., 351.);
+        if l.wide {
+            c.save();
+            c.clip_rect(Rect::from_xywh(0., 429., 220., 351.), None, false);
+            effect(c, &self.sky, lake, sky_phase, theme as f32);
+            c.restore();
+            c.clip_rect(Rect::from_xywh(220., 429., 220., 351.), None, false);
+        }
+        effect(c, &self.sky, lake, time, theme as f32);
+        c.restore();
+        // Moon stays round regardless of viewport shape.
+        let moon = if l.wide {
+            (w * 0.94, l.horizon * 0.42)
+        } else {
+            (w * 0.88, l.horizon * 0.28)
+        };
+        let radius = 22. * l.header.scale;
+        c.save();
+        for i in 1..9 {
+            disk(c, moon, radius * (1. + i as f32 / 7.), 0x08ffcd84);
+        }
+        c.clip_path(
+            &drawnui::skia::Path::circle(
+                (moon.0 + radius * 0.38, moon.1 - radius * 0.32),
+                radius * 0.93,
+                None,
+            ),
+            drawnui::skia::ClipOp::Difference,
+            true,
         );
+        disk(c, moon, radius, 0xffffebb7);
+        c.restore();
+        l.board.apply(c);
         let elapsed = t - self.burst;
         let duration = if self.done() { 1350. } else { 620. };
         if animate && (0.0..duration).contains(&elapsed) {
@@ -173,9 +211,10 @@ impl Game {
             );
         }
 
+        c.restore();
         let label = |txt: &str, x: f32, y: f32, size: f32, col: u32| {
             let font = Font::from_typeface(
-                if txt == "Starspell" {
+                if txt == "Totipu" {
                     self.logo.clone()
                 } else {
                     self.face.clone()
@@ -196,11 +235,19 @@ impl Game {
             label(text, 220., y, size, WHITE);
         };
         if self.settings {
-            pill(c, 220., 388., 388., 710., 30., 0xee0d1036);
-            label(self.tr("Settings"), 220., 73., 27., WHITE);
-            label(self.tr("Language"), 220., 113., 16., GOLD);
-            for i in 0..9 {
-                let y = row(i);
+            l.menu.apply(c);
+            let (mw, mh, title_y) = if l.wide {
+                (756., 454., 207.)
+            } else {
+                (388., 710., 73.)
+            };
+            pill(c, 220., 388., mw, mh, 30., 0xee0d1036);
+            label(self.tr("Settings"), 220., title_y, 27., WHITE);
+            label(self.tr("Language"), 220., title_y + 37., 16., GOLD);
+            for i in 0..10 {
+                let (x, y) = l.option(i);
+                c.save();
+                c.translate((x - 220., 0.));
                 if self.focus == i {
                     pill(c, 220., y, 342., 48., 16., GOLD)
                 }
@@ -221,6 +268,7 @@ impl Game {
                     0 => format!("{} ({})", self.tr("System"), LANGS[self.os].1),
                     7 => self.tr("Animations").into(),
                     8 => self.tr("Keyboard tips").into(),
+                    9 => self.tr("Totipu voice").into(),
                     _ => LANGS[i].1.to_string(),
                 };
                 label(&title, 197., y, 17., WHITE);
@@ -230,7 +278,11 @@ impl Game {
                         disk(c, (357., y), 5., GOLD)
                     }
                 } else {
-                    let on = if i == 7 { self.motion } else { self.tips };
+                    let on = match i {
+                        7 => self.motion,
+                        8 => self.tips,
+                        _ => self.voice,
+                    };
                     pill(
                         c,
                         352.,
@@ -242,23 +294,35 @@ impl Game {
                     );
                     disk(c, (if on { 362. } else { 342. }, y), 9., WHITE);
                 }
+                c.restore();
             }
-            if self.focus == 9 {
-                pill(c, 220., 692., 300., 58., 29., GOLD)
+            let (_, y) = l.back();
+            if self.focus == 10 {
+                pill(c, 220., y, 300., 58., 29., GOLD)
             }
-            button(692., 296., 54., PINK, self.tr("Back to game"), 20.);
+            button(y, 296., 54., PINK, self.tr("Back to game"), 20.);
+            c.restore();
             c.restore();
             return;
         }
+        l.header.apply(c);
+        c.save();
+        c.translate((l.edge, 0.));
         disk(c, (399., 39.), 20., 0xff28325a);
         for (y, x) in [(32., 395.), (39., 403.), (46., 396.)] {
             line(c, (389., y), (409., y), 2., WHITE);
             disk(c, (x, y), 3., GOLD);
         }
+        c.restore();
+        c.save();
+        c.translate((-l.edge, 0.));
         star(c, 32., 40., 16., GOLD);
         star(c, 43., 25., 6., WHITE);
-        label("Starspell", 115., 41., 35., 0xff412556);
-        label("Starspell", 115., 38., 35., 0xffffedb8);
+        label("Totipu", 108., 41., 35., 0xff412556);
+        label("Totipu", 108., 38., 35., 0xffffedb8);
+        c.restore();
+        c.save();
+        c.translate((l.edge, 0.));
         pill(c, 286., 39., 162., 36., 18., 0x604b6dab);
         label(
             &format!(
@@ -272,6 +336,9 @@ impl Game {
             14.,
             WHITE,
         );
+        c.restore();
+        c.restore();
+        l.board.apply(c);
         let n = self.words.len() as f32;
         pill(c, 220., 79., n * 31. + 12., 17., 8.5, 0xbc091332);
         for i in 0..self.words.len() {
@@ -319,8 +386,15 @@ impl Game {
                 )
             }
         }
+        c.restore();
+        l.wheel.apply(c);
+        let talk = if self.motion && self.voice && (0.0..480.).contains(&(t - self.speech)) {
+            (((t - self.speech) * 0.023).sin().abs()) as f32
+        } else {
+            0.
+        };
         if self.done() {
-            star(c, 220., 492., 37., GOLD);
+            fluffy(c, (220., 479.), 1.65, talk, true);
             let last = self.level + 1 == self.levels().lines().count();
             label(
                 if last {
@@ -355,6 +429,8 @@ impl Game {
             } else {
                 self.tr("Drag across letters")
             };
+            c.save();
+            c.translate((20., 0.));
             button(
                 401.,
                 294.,
@@ -363,6 +439,8 @@ impl Game {
                 msg,
                 if word.is_empty() { 17. } else { 23. },
             );
+            c.restore();
+            fluffy(c, (53., 401.), 0.92, talk, false);
             let center = (220., 581.);
             effect(
                 c,
@@ -444,6 +522,8 @@ impl Game {
                 );
             }
         }
+        c.restore();
+        l.board.apply(c);
         let f = ((t - self.burst) / 1350.) as f32;
         if self.motion && self.done() && (0.0..1.0).contains(&f) {
             for i in 0..36 {
@@ -459,5 +539,77 @@ impl Game {
             }
         }
         c.restore();
+        c.restore();
     }
+}
+// Tufts are deterministic so fur stays still between events.
+fn fluffy(c: &Canvas, p: Pt, scale: f32, talk: f32, happy: bool) {
+    c.save();
+    c.translate(p);
+    c.scale((scale, scale));
+    let plum = 0xff392453;
+    disk(c, (0., 3.), 32., 0x66452065);
+    for side in [-1., 1.] {
+        let ear = (side * 20., -20.);
+        disk(c, ear, 12., 0xffb1a0f2);
+        disk(c, (ear.0, -21.), 10., 0xfffff6ff);
+        disk(c, (ear.0, -21.), 6., 0xffff96b3);
+    }
+    for i in 0..24 {
+        let a = i as f32 * std::f32::consts::TAU / 24.;
+        let r = 7. + (i * 7 % 5) as f32 * 0.5;
+        disk(
+            c,
+            (24. * a.cos(), 21. * a.sin()),
+            r,
+            if a.sin() > 0.3 {
+                0xffbebaf9
+            } else {
+                0xfffff8ff
+            },
+        );
+    }
+    c.draw_circle(
+        (0., 0.),
+        28.,
+        &grad(-24., 54., &[0xfffffcff, 0xfff4f0ff, 0xffb1abed]),
+    );
+    for i in 0..156 {
+        let angle = i as f32 * 2.4;
+        let (u, v) = (angle.cos(), angle.sin());
+        let r = 28. + ((i * 37) % 11) as f32 * 0.54;
+        let col = if v > 0.4 { 0xffdbd8ff } else { 0xfffffaff };
+        line(
+            c,
+            (24. * u, 22. * v),
+            (r * u - 2. * v, (r - 3.) * v + 2. * u),
+            1. + (i % 3) as f32 * 0.48,
+            col,
+        );
+    }
+    for side in [-1., 1.] {
+        disk(c, (side * 10., 2.), 13., 0xfffffaf4);
+        disk(c, (side * 18., 9.), 4.5, 0xffffa5b9);
+        if happy {
+            line(c, (side * 10. - 4., 3.), (side * 10., -1.), 3., plum);
+            line(c, (side * 10., -1.), (side * 10. + 4., 3.), 3., plum);
+        } else {
+            disk(c, (side * 10., 1.), 5.9, plum);
+            disk(c, (side * 10. - 1., -1.), 2.3, WHITE);
+            disk(c, (side * 10. + 2., 3.), 1., 0xff9cdbff);
+        }
+        disk(c, (side * 13., 26.), 6., 0xffb6a4de);
+        disk(c, (side * 13., 24.), 5.8, WHITE);
+    }
+    disk(c, (0., 6.), 2.2, plum);
+    if talk > 0.1 || happy {
+        disk(c, (0., 11.), 3.2 + 2. * talk, plum);
+        disk(c, (0., 12. + talk), 1.8, 0xffff94a9)
+    } else {
+        line(c, (-3., 9.), (0., 11.), 1.7, plum);
+        line(c, (0., 11.), (3., 9.), 1.7, plum);
+    }
+    star(c, 0., -16., 9., 0xffff992c);
+    star(c, 0., -16., 5., GOLD);
+    c.restore();
 }

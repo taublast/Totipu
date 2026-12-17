@@ -534,17 +534,30 @@ impl Game {
             } else {
                 self.tr("Drag across letters")
             };
-            c.save();
-            c.translate((20., 0.));
-            button(
-                401.,
-                294.,
-                40.,
-                if word.is_empty() { 0xdd121536 } else { PINK },
-                msg,
-                if word.is_empty() { 17. } else { 23. },
+            // One outline keeps translucent fill even where speech tail meets bubble.
+            let mut bubble = drawnui::skia::PathBuilder::new();
+            bubble
+                .move_to((113., 381.))
+                .line_to((367., 381.))
+                .cubic_to((378., 381.), (387., 390.), (387., 401.))
+                .cubic_to((387., 412.), (378., 421.), (367., 421.))
+                .line_to((113., 421.))
+                .cubic_to((105., 421.), (98., 416.), (95., 410.))
+                .quad_to((90., 411.), (85., 408.))
+                .quad_to((91., 405.), (93., 398.))
+                .cubic_to((94.5, 388.), (103., 381.), (113., 381.))
+                .close();
+            c.draw_path(
+                &bubble.detach(),
+                &paint(if word.is_empty() { 0xdd121536 } else { PINK }),
             );
-            c.restore();
+            label(
+                msg,
+                240.,
+                401.,
+                if word.is_empty() { 17. } else { 23. },
+                WHITE,
+            );
             cheer(c, (53., 401.), 0.92, talk, happy, animate, age);
             let center = (220., 581.);
             effect(

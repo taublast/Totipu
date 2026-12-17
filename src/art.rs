@@ -409,7 +409,7 @@ impl Game {
             let end = cell_center(*path.last().unwrap());
             let width = (end.0 - start.0).abs() + a;
             let height = (end.1 - start.1).abs() + a;
-            for (pad, col) in [(13., 0x4429ffef), (6., 0x9932eadf), (1., GOLD)] {
+            for (pad, col) in [(13., 0x4429ffef), (6., 0x9932eadf), (1., MINT)] {
                 pill(
                     c,
                     (start.0 + end.0) * 0.5,
@@ -451,19 +451,25 @@ impl Game {
                 c.scale((scale, scale));
                 c.translate((-x, -y));
             }
-            if highlighted && !found && !hint {
+            if highlighted && !found {
                 pill(c, x, y, a - 5., a - 5., a * 0.19, 0xff117e94);
-                pill(c, x, y - 1., a - 6., a - 7., a * 0.18, 0xffffefbc);
+                pill(c, x, y - 1., a - 6., a - 7., a * 0.18, 0xffadfff2);
             } else {
                 jewel(c, x, y, a - 5., a * 0.21, found, hint);
             }
-            if found || hint {
+            if found || hint || highlighted {
                 label(
                     &ch.to_string(),
                     x,
                     y - 1.,
                     a * 0.56,
-                    if found { WHITE } else { NIGHT },
+                    if found {
+                        WHITE
+                    } else if highlighted {
+                        0xff075467
+                    } else {
+                        NIGHT
+                    },
                 )
             }
             c.restore();
@@ -613,6 +619,9 @@ impl Game {
                     if active { WHITE } else { NIGHT },
                 );
                 c.restore();
+                if let Some(ms) = self.reveal_age(i, t) {
+                    shimmer(c, p, i, ms);
+                }
             }
             for (x, name, icon) in [(47., self.tr("Shuffle"), "↻"), (393., self.tr("Hint"), "?")]
             {
@@ -828,9 +837,70 @@ fn trail(c: &Canvas, start: Pt, p: Pt, over_target: bool) {
         let f = n as f32 / count as f32;
         let q = (start.0 + (p.0 - start.0) * f, start.1 + (p.1 - start.1) * f);
         disk(c, q, 4., 0x6632dcdc);
-        disk(c, q, 2., if over_target { GOLD } else { MINT });
+        disk(c, q, 2., MINT);
     }
     if !over_target {
         star(c, p.0, p.1, 10., MINT);
+    }
+}
+// Each letter has its own short burst, synchronized with the clockwise entrance.
+fn shimmer(c: &Canvas, p: Pt, i: usize, ms: f32) {
+    if !(0.0..610.).contains(&ms) {
+        return;
+    }
+    let fade = |color: u32, intensity: f32| {
+        (color & 0xffffff) | (((255. * intensity.clamp(0., 1.)) as u32) << 24)
+    };
+    let t = (ms / 610.).clamp(0., 1.);
+    let pulse = (1. - t).powi(2);
+    for (size, alpha) in [(4., 0.7), (9., 0.32), (16., 0.14)] {
+        ring(c, p, 34. + t * 7., size, fade(MINT, pulse * alpha));
+    }
+    // Specular glint follows the upper rim, keeping the glyph legible.
+    if (75.0..385.).contains(&ms) {
+        let f = (ms - 75.) / 310.;
+        let strength = (std::f32::consts::PI * f).sin();
+        let angle = 3.14 + f * 3.14;
+        let q = (p.0 + 32. * angle.cos(), p.1 + 32. * angle.sin());
+        disk(c, q, 14. * strength, fade(WHITE, 0.25 * strength));
+        star(c, q.0, q.1, 16. * strength, WHITE);
+        c.save();
+        c.clip_path(
+            &drawnui::skia::Path::circle(p, 32., None),
+            drawnui::skia::ClipOp::Intersect,
+            true,
+        );
+        let x = p.0 - 53. + f * 106.;
+        for (offset, width, a) in [(0., 16., 0.36), (13., 4., 0.58)] {
+            line(
+                c,
+                (x + offset - 17., p.1 + 35.),
+                (x + offset + 17., p.1 - 35.),
+                width,
+                fade(WHITE, strength * a),
+            );
+        }
+        c.restore();
+    }
+    for n in 0..12 {
+        let seed = (i * 17 + n * 31) % 23;
+        let f = (ms - 35. - (seed % 6) as f32 * 19.) / (370. + (seed % 5) as f32 * 26.);
+        if !(0.0..1.).contains(&f) {
+            continue;
+        }
+        let angle = n as f32 * 2.4 + i as f32 * 0.87 + 0.16 * f;
+        let r = 30. + (1. - (1. - f).powi(3)) * (12. + (seed % 8) as f32 * 2.);
+        let x = p.0 + angle.cos() * r;
+        let y = p.1 + angle.sin() * r + 7. * f * f;
+        let intensity = (std::f32::consts::PI * f).sin();
+        let col = [GOLD, WHITE, MINT][(i + n) % 3];
+        if n % 3 == 0 {
+            let size = (7. + (seed % 5) as f32) * intensity;
+            disk(c, (x, y), size, fade(col, 0.17 * intensity));
+            star(c, x, y, size, fade(col, intensity));
+            star(c, x, y, size * 0.52, WHITE);
+        } else {
+            disk(c, (x, y), 2.1 * intensity, fade(col, intensity));
+        }
     }
 }

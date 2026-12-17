@@ -281,13 +281,16 @@ impl Game {
         self.reveal_pending = false;
         self.reveal_start = (self.motion && !self.done()).then_some(t);
     }
-    fn reveal(&self, i: usize, t: f64) -> f32 {
+    fn reveal_age(&self, i: usize, t: f64) -> Option<f32> {
         if !self.motion || self.settings || !self.chain.is_empty() {
-            return 1.;
+            return None;
         }
-        self.reveal_start.map_or(1., |start| {
-            ((t - start - i as f64 * 48.) / 260.).clamp(0., 1.) as f32
-        })
+        self.reveal_start
+            .map(|start| (t - start) as f32 - i as f32 * 65.)
+    }
+    fn reveal(&self, i: usize, t: f64) -> f32 {
+        self.reveal_age(i, t)
+            .map_or(1., |ms| (ms / 300.).clamp(0., 1.))
     }
     fn next(&mut self) {
         self.load(self.level + 1);

@@ -10,7 +10,7 @@ Portrait stacks puzzle and wheel. Square and wide windows place puzzle on left, 
 
 ## Play
 
-Drag from letter to letter, then release. Drag over matching cells to highlight a slot. Letters stay hidden until release. Wheel letters pop in clockwise on level start and shuffle. Release on wheel or drag toward grid and release to place. Slide back one letter to undo. For English level 1, try S → T → A → R. Each wheel position can be used once per word. Only puzzle answers count. Fully revealed words count automatically, including letters uncovered by hints or crossings.
+Drag from letter to letter, then release. Drag over matching cells to preview your word in mint green. Move away to hide it. Wheel letters appear clockwise with sparkles on level start and shuffle. Release on wheel or drag toward grid and release to place. Slide back one letter to undo. For English level 1, try S → T → A → R. Each wheel position can be used once per word. Only puzzle answers count. Fully revealed words count automatically, including letters uncovered by hints or crossings.
 
 Type letters and press Enter to submit. Backspace removes one letter. Escape clears selection. Enter after completion opens next level. Shuffle rearranges letters. Shuffle is free. Tap ? to spend 1 gem and reveal one letter in gold. Each completed level earns 2 gems. Players start with 3 gems shared across languages. Existing saves receive credit for completed levels in current run.
 
@@ -28,7 +28,7 @@ Run from folder containing Cargo.toml with Rust MSVC toolchain and Visual Studio
 Puzzle data lives in src/puzzles.txt for English and src/<code>.txt for other languages. Each row starts with wheel letters followed by words with three digits after each colon. Digits represent zero-based column, row and direction (1 across, 0 down) within 7 × 7 grid.
 
 
-## Visuals in version 1.5.1
+## Visuals in version 1.5.2
 
 Nunito (weight 850) is embedded for offline play. Google Fonts sources and SIL Open Font Licenses are documented in fonts/lobster-OFL.txt and fonts/nunito-OFL.txt.
 

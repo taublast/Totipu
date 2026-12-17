@@ -142,6 +142,10 @@ impl Game {
                     voice::play(voice::Call::Hint)
                 }
             }
+            9 if self.has_policy() => {
+                self.privacy = true;
+                return;
+            }
             _ => {
                 self.settings = false;
                 return;
@@ -158,6 +162,7 @@ impl Game {
         }
     }
     pub fn toggle_menu(&mut self) {
+        self.privacy = false;
         self.clear();
         self.pending = false;
         self.until = 0.;

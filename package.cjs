@@ -11,6 +11,8 @@ const meta = JSON.parse(execFileSync('cargo',['metadata','--locked','--format-ve
 const engine = meta.packages.find(p=>p.name==='drawnui')
 const copy = file => fs.copyFileSync(file,path.join('dist',path.basename(file)))
 fs.mkdirSync('dist',{recursive:true})
+fs.mkdirSync('dist/privacy',{recursive:true})
+fs.copyFileSync('web/privacy/index.html','dist/privacy/index.html')
 for (const file of ['totipu.js','totipu.wasm']) copy(path.join(meta.target_directory,target,'release',file))
 copy(path.join(path.dirname(engine.manifest_path),'web','drawnui_host.js'))
 for (const file of ['DrawnUI-LICENSE.txt','fonts/nunito-OFL.txt','fonts/lobster-OFL.txt','web/start.js','web/style.css']) copy(file)

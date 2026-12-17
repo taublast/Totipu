@@ -1,0 +1,5 @@
+Privacy policy
+TOTIPU for Android works offline, including for children. It does not collect, transmit, sell or share personal data. No accounts, ads, analytics or tracking.
+Your language, progress, gems, hints and settings stay in private app storage so you can resume play. Clear app storage in Android settings or uninstall to remove local saves. Android may back up or transfer saves depending on device settings.
+AppoMobi · dev@appomobi.com
+https://appomobi.com/privacy/en

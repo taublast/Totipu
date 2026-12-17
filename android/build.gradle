@@ -28,10 +28,21 @@ android {
         assets.srcDirs = [new File(root, 'target/android/stage')]
     }
     buildTypes {
-        // Signed with the debug key so it installs right away. Use your own key to publish.
+        // Local APKs retain debug signing. Play bundles are signed separately with an upload key.
         release {
-            signingConfig signingConfigs.debug
+            if (!project.hasProperty('playBundle')) {
+                signingConfig signingConfigs.debug
+            }
             minifyEnabled false
+        }
+    }
+}
+
+// Never produce a debug-signed release bundle by accident.
+tasks.matching { it.name == 'bundleRelease' }.configureEach {
+    doFirst {
+        if (!project.hasProperty('playBundle')) {
+            throw new GradleException('Use -PplayBundle to build an unsigned Play bundle')
         }
     }
 }

@@ -1,0 +1,5 @@
+Politika privatnosti
+TOTIPU za Android radi bez interneta, uključujući i kada igraju deca. Igra ne prikuplja, ne prenosi, ne prodaje i ne deli lične podatke. Nema naloga, oglasa, analitike ni praćenja.
+Jezik, napredak, dragulji, pomoć i podešavanja čuvaju se u privatnom prostoru igre radi nastavka igranja. Za brisanje obriši podatke aplikacije u podešavanjima Androida ili ukloni igru. Android može da napravi rezervnu kopiju ili prenese podatke u zavisnosti od podešavanja.
+AppoMobi · dev@appomobi.com
+https://appomobi.com/privacy/en

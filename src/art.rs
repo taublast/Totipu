@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(test)]
+include!("play_store.rs");
 #[path = "scenery.rs"]
 mod scenery;
 use drawnui::skia::{
@@ -218,7 +220,8 @@ impl Game {
             effect(
                 c,
                 &self.reward,
-                Rect::from_xywh(0., 60., 440., 330.),
+                // Cover the complete radial falloff in reward.sksl, including landscape margins.
+                Rect::from_xywh(220. - 420., 234. - 420., 840., 840.),
                 (elapsed / duration) as f32,
                 if self.done() { 1. } else { 0. },
             );
@@ -265,10 +268,58 @@ impl Game {
                 (388., 710., 73.)
             };
             pill(c, 220., 388., mw, mh, 30., 0xee0d1036);
+            let mut policy = if self.has_policy() {
+                [
+                    include_str!("../android/privacy/en.txt"),
+                    include_str!("../android/privacy/es.txt"),
+                    include_str!("../android/privacy/fr.txt"),
+                    include_str!("../android/privacy/pt.txt"),
+                    include_str!("../android/privacy/sr.txt"),
+                    include_str!("../android/privacy/ru.txt"),
+                ][self.lang - 1]
+                    .lines()
+            } else {
+                "".lines()
+            };
+            let policy_title = policy.next().unwrap_or_default();
+            if self.privacy {
+                label(policy_title, 220., title_y, 23., GOLD);
+                let font = Font::from_typeface(self.face.clone(), 16.);
+                let width = mw - 52.;
+                let mut lines = Vec::new();
+                for paragraph in policy {
+                    let mut line = String::new();
+                    for word in paragraph.split_whitespace() {
+                        let joined = format!("{line} {word}");
+                        if font.measure_str(joined.as_str(), None).0 > width {
+                            lines.push(line);
+                            line = word.into();
+                        } else {
+                            line = joined.trim_start().into();
+                        }
+                    }
+                    lines.push(line);
+                    lines.push(String::new());
+                }
+                let step = ((l.back().1 - title_y - 60.) / lines.len() as f32).min(23.);
+                debug_assert!(step >= 17.);
+                for (i, line) in lines.iter().enumerate() {
+                    c.draw_str(
+                        line,
+                        (220. - width / 2., title_y + 42. + step * i as f32),
+                        &font,
+                        &paint(WHITE),
+                    );
+                }
+                button(l.back().1, 296., 54., PINK, self.tr("Back to game"), 20.);
+                c.restore();
+                c.restore();
+                return;
+            }
             label(self.tr("Settings"), 220., title_y, 27., WHITE);
             label(self.tr("Language"), 220., title_y + 37., 16., GOLD);
-            for i in 0..9 {
-                let (x, y) = l.option(i);
+            for i in 0..self.back_index() {
+                let (x, y) = self.menu_item(i);
                 c.save();
                 c.translate((x - 220., 0.));
                 if self.focus == i {
@@ -291,10 +342,14 @@ impl Game {
                     0 => format!("{} ({})", self.tr("System"), LANGS[self.os].1),
                     7 => self.tr("Animations").into(),
                     8 => self.tr("Sounds").into(),
+                    9 => policy_title.into(),
                     _ => LANGS[i].1.to_string(),
                 };
                 label(&title, 197., y, 17., WHITE);
-                if i < 7 {
+                if i == 9 {
+                    label("i", 352., y, 17., GOLD);
+                    ring(c, (352., y), 12., 1.5, GOLD);
+                } else if i < 7 {
                     ring(c, (357., y), 9., 2., WHITE);
                     if self.choice == i {
                         disk(c, (357., y), 5., GOLD)
@@ -315,7 +370,7 @@ impl Game {
                 c.restore();
             }
             let (_, y) = l.back();
-            if self.focus == 9 {
+            if self.focus == self.back_index() {
                 pill(c, 220., y, 300., 58., 29., GOLD)
             }
             button(y, 296., 54., PINK, self.tr("Back to game"), 20.);

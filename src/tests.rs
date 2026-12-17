@@ -221,6 +221,26 @@ fn keyboard_and_translations() {
     }
 }
 #[test]
+fn android_policy_screen() {
+    let mut g = Game::new(None);
+    g.mobile = true;
+    for (w, h) in [(440, 780), (844, 390)] {
+        let mut surface = drawnui::skia::surfaces::raster_n32_premul((w, h)).unwrap();
+        for lang in 1..=6 {
+            g.switch(lang);
+            g.toggle_menu();
+            g.draw(surface.canvas(), w as f32, h as f32, 100.);
+            let (x, y) = g.layout.menu.screen(g.menu_item(9));
+            g.pointer(P::Down, x, y, 200.);
+            assert!(g.privacy);
+            g.draw(surface.canvas(), w as f32, h as f32, 300.);
+            let (x, y) = g.layout.menu.screen(g.layout.back());
+            g.pointer(P::Down, x, y, 400.);
+            assert!(!g.settings && !g.privacy);
+        }
+    }
+}
+#[test]
 fn settings_and_progress() {
     let path = std::env::temp_dir().join(format!("totipu-menu-{}.save", std::process::id()));
     fs::write(&path, "1 1 8").unwrap();
@@ -787,4 +807,59 @@ fn voice_reactions_without_motion() {
     }
     assert!(g.done());
     assert_eq!(g.call, voice::Call::Celebrate);
+}
+
+#[test]
+fn victory_glow_continues_past_grid() {
+    use drawnui::skia::surfaces;
+    let mut game = Game::new(None);
+    game.switch(1);
+    game.load(25);
+    game.found = (1 << game.words.len()) - 1;
+    for (w, h) in [(960, 540), (768, 1024)] {
+        let mut s = surfaces::raster_n32_premul((w, h)).unwrap();
+        let mut sample = |burst: f64| {
+            game.burst = burst;
+            game.draw(s.canvas(), w as f32, h as f32, 2080.);
+            let (x, y) = game.layout.board.screen((449., 234.));
+            let pixels = s.peek_pixels().unwrap();
+            pixels.get_color((x as i32, y as i32)).r()
+        };
+        let background = sample(-5000.);
+        let ring = sample(1000.);
+        assert!(
+            ring > background.saturating_add(15),
+            "missing glow beyond old edge at {w}x{h}"
+        );
+    }
+}
+#[test]
+fn celebration_preview() {
+    use drawnui::skia::{EncodedImageFormat, surfaces};
+    let Some(dir) = std::env::var_os("BURST_PREVIEW") else {
+        return;
+    };
+    let mut g = Game::new(None);
+    g.switch(1);
+    g.load(25);
+    g.found = (1 << g.words.len()) - 1;
+    g.burst = 1000.;
+    let mut surface = surfaces::raster_n32_premul((960, 540)).unwrap();
+    for frame in 0..48 {
+        g.draw(
+            surface.canvas(),
+            960.,
+            540.,
+            1000. + frame as f64 * 1000. / 30.,
+        );
+        let data = surface
+            .image_snapshot()
+            .encode(None, EncodedImageFormat::JPEG, 95)
+            .unwrap();
+        fs::write(
+            PathBuf::from(&dir).join(format!("burst{frame:02}.jpg")),
+            data.as_bytes(),
+        )
+        .unwrap();
+    }
 }

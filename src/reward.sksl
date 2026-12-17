@@ -3,18 +3,22 @@ uniform float progress;
 uniform float complete;
 half4 main(float2 p) {
     float2 q = p - float2(220,234);
-    float fade = sin(progress*3.14159265) * smoothstep(60.,110.,p.y)
-               * (1.-smoothstep(340.,390.,p.y));
+    float d = length(q);
+    // Feather outward in board space. Both effects reach zero before the draw bounds.
+    float fade = sin(progress*3.14159265) * (1.-smoothstep(285.,415.,d));
     float sweep = abs(q.x + q.y*.38 - mix(-305.,305.,progress));
     float glow = .42*exp(-sweep*.026) + .25*exp(-sweep*.16);
     float3 color = float3(.58,1.,.98);
     if (complete > .5) {
-        float d = length(q);
+
         float rays = .5+.5*cos(14.*atan(q.y,q.x+.001)+progress*2.);
         float radius = 275.*progress;
         glow = .56*exp(-abs(d-radius)*.044)
              + (.15+.24*rays)*exp(-abs(d-radius)*.009);
         color = float3(1.,.83,.36);
+    } else {
+        // Keep the short word sweep around the grid.
+        fade *= 1.-smoothstep(165.,290.,d);
     }
     float opacity = glow*fade;
     return half4(color*opacity,opacity);

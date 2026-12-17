@@ -1,0 +1,18 @@
+<en-US>
+Meet Totipu and explore 50 puzzles in each of six languages. Trace words, collect gems and discover ten landscapes.
+</en-US>
+<es-ES>
+Conoce a Totipu y resuelve 50 crucigramas en cada uno de los seis idiomas. Une letras, gana gemas y explora diez paisajes.
+</es-ES>
+<fr-FR>
+Découvre Totipu et ses 50 grilles dans chacune des six langues. Forme des mots, gagne des gemmes et explore dix paysages.
+</fr-FR>
+<pt-BR>
+Conheça Totipu e resolva 50 fases em cada um dos seis idiomas. Ligue letras, ganhe gemas e descubra dez cenários.
+</pt-BR>
+<sr>
+Upoznaj Totipua i reši 50 ukrštenica na svakom od šest jezika. Spajaj slova, osvajaj dragulje i otkrij deset predela.
+</sr>
+<ru-RU>
+Познакомься с Тотипу и реши по 50 кроссвордов на каждом из шести языков. Собирай слова, зарабатывай кристаллы и открывай новые места.
+</ru-RU>

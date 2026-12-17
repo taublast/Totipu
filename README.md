@@ -61,6 +61,12 @@ Default public URL is https://totipu.drawnui.net/. Set TOTIPU_URL before buildin
 
 Opening any language URL selects that language. Choosing System in settings opens corresponding browser language, falling back to English. Progress and preferences use browser local storage for this origin. When storage is blocked, progress lasts only during current game session.
 
+## Google Play
+
+Run `./android.ps1 -PlayBundle` to create `target/android/Totipu-unsigned.aab`. Sign with Google Play upload key before submission. Default APK uses local debug signing. Android settings include offline privacy text from `android/privacy`. Play listing uses https://appomobi.com/privacy/en and dev@appomobi.com. Web packaging copies TOTIPU’s Android notice to `/privacy/`.
+
+To render listing art, set `PLAY_OUT` to an absolute output directory and run `cargo test --locked --release play_store_art`. This uses game rendering code with mobile controls and sample board states. Outputs include Play icon, feature graphic and localized screenshots for phones and tablets.
+
 ## Artwork
 
 [Repository banner](assets/banner.jpg) (1280 × 640) doubles as GitHub social preview. [Open Graph image](assets/og.jpg) (1200 × 630) matches web build.

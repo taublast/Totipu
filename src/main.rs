@@ -36,6 +36,7 @@ struct Game {
     os: usize,
     dict: Dict,
     settings: bool,
+    privacy: bool,
     motion: bool,
     mobile: bool,
     #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -92,6 +93,7 @@ impl Game {
             os: system(),
             dict: Dict::new(),
             settings: false,
+            privacy: false,
             motion: true,
             #[cfg(any(target_os = "android", target_os = "ios"))]
             insets: Default::default(),
@@ -132,6 +134,20 @@ impl Game {
         };
         g.restore();
         g
+    }
+    fn has_policy(&self) -> bool {
+        cfg!(target_os = "android") || (cfg!(test) && self.mobile)
+    }
+    fn back_index(&self) -> usize {
+        if self.has_policy() { 10 } else { 9 }
+    }
+    fn menu_item(&self, i: usize) -> Pt {
+        let (x, y) = self.layout.option(i);
+        if self.has_policy() && i >= 7 {
+            (x, y - if self.layout.wide { 26.5 } else { 25. })
+        } else {
+            (x, y)
+        }
     }
     fn load(&mut self, index: usize) {
         self.reveal_pending = true;
@@ -371,7 +387,13 @@ impl App for Game {
                     let q = l.menu.local(screen);
                     let hit =
                         |(a, b): Pt, w: f32, h: f32| (q.0 - a).abs() < w && (q.1 - b).abs() < h;
-                    if let Some(i) = (0..9).find(|&i| hit(l.option(i), 170., 24.)) {
+                    if self.privacy {
+                        if hit(l.back(), 148., 27.) {
+                            self.toggle_menu()
+                        }
+                    } else if let Some(i) =
+                        (0..self.back_index()).find(|&i| hit(self.menu_item(i), 170., 24.))
+                    {
                         self.setting(i)
                     } else if hit(l.back(), 148., 27.) {
                         self.toggle_menu()
@@ -485,11 +507,21 @@ impl App for Game {
             return true;
         }
         if self.settings {
+            if self.privacy {
+                if matches!(key, "Escape" | "Enter" | "Space") {
+                    self.toggle_menu();
+                }
+                return true;
+            }
             match key {
                 "Escape" => self.toggle_menu(),
                 "ArrowUp" | "ArrowDown" | "Tab" => {
-                    let step = if key == "ArrowUp" { 9 } else { 1 };
-                    self.focus = (self.focus + step) % 10;
+                    let step = if key == "ArrowUp" {
+                        self.back_index()
+                    } else {
+                        1
+                    };
+                    self.focus = (self.focus + step) % (self.back_index() + 1);
                 }
                 "Enter" | "Space" => self.setting(self.focus),
                 _ => return false,

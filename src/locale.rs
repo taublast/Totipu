@@ -1,0 +1,108 @@
+use super::*;
+use std::collections::HashMap;
+pub const LANGS: [(&str, &str); 7] = [
+    ("auto", ""),
+    ("en", "English"),
+    ("es", "Español"),
+    ("fr", "Français"),
+    ("pt", "Português"),
+    ("sr", "Srpski"),
+    ("ru", "Русский"),
+];
+pub fn system() -> usize {
+    let locale = sys_locale::get_locale().unwrap_or_default();
+    LANGS
+        .iter()
+        .position(|(id, _)| locale.split(['-', '_']).next() == Some(id))
+        .filter(|&i| i > 0)
+        .unwrap_or(1)
+}
+pub fn row(i: usize) -> f32 {
+    155. + i as f32 * 52. + if i >= 7 { 21. } else { 0. }
+}
+impl Game {
+    pub fn tr(&self, key: &'static str) -> &'static str {
+        self.dict.get(key).copied().unwrap_or(key)
+    }
+    pub fn levels(&self) -> &'static str {
+        match self.lang {
+            2 => include_str!("es.txt"),
+            3 => include_str!("fr.txt"),
+            4 => include_str!("pt.txt"),
+            5 => include_str!("sr.txt"),
+            6 => include_str!("ru.txt"),
+            _ => LEVELS,
+        }
+    }
+    pub fn progress(&self) -> Option<PathBuf> {
+        self.save.as_ref().map(|p| {
+            if self.lang == 1 {
+                p.clone()
+            } else {
+                p.with_extension(format!("{}.save", LANGS[self.lang].0))
+            }
+        })
+    }
+    pub fn restore(&mut self) {
+        let prefs = self
+            .save
+            .as_ref()
+            .and_then(|p| fs::read_to_string(p.with_extension("settings")).ok())
+            .unwrap_or_default();
+        let mut items = prefs.split_whitespace();
+        let code = items.next().unwrap_or("auto");
+        self.motion = items.next() != Some("false");
+        self.tips = items.next() != Some("false");
+        self.switch(LANGS.iter().position(|l| l.0 == code).unwrap_or(0));
+    }
+    pub fn switch(&mut self, i: usize) {
+        self.choice = i;
+        self.focus = i;
+        self.lang = if i == 0 { self.os } else { i };
+        self.dict = serde_json::from_str(match self.lang {
+            2 => include_str!("es.json"),
+            3 => include_str!("fr.json"),
+            4 => include_str!("pt.json"),
+            5 => include_str!("sr.json"),
+            6 => include_str!("ru.json"),
+            _ => "{}",
+        })
+        .expect("embedded translation table");
+        let data = self
+            .progress()
+            .and_then(|p| fs::read_to_string(p).ok())
+            .unwrap_or_default();
+        let mut fields = data.split_whitespace();
+        self.load(fields.next().and_then(|s| s.parse().ok()).unwrap_or(0));
+        self.found =
+            fields.next().and_then(|s| s.parse().ok()).unwrap_or(0) & ((1 << self.words.len()) - 1);
+        self.hints = fields.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+    }
+    pub fn setting(&mut self, i: usize) {
+        self.focus = i;
+        match i {
+            0..=6 => self.switch(i),
+            7 => self.motion = !self.motion,
+            8 => self.tips = !self.tips,
+            _ => {
+                self.settings = false;
+                return;
+            }
+        }
+        if let Some(p) = &self.save {
+            let _ = fs::write(
+                p.with_extension("settings"),
+                format!("{} {} {}", LANGS[self.choice].0, self.motion, self.tips),
+            );
+        }
+    }
+    pub fn toggle_menu(&mut self) {
+        self.clear();
+        self.pending = false;
+        self.until = 0.;
+        self.burst = -5000.;
+        self.focus = self.choice;
+        self.settings = !self.settings;
+    }
+}
+pub type Dict = HashMap<&'static str, &'static str>;

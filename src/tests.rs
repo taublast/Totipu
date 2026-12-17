@@ -1,0 +1,273 @@
+use super::*;
+#[test]
+fn all_puzzles() {
+    let mut g = Game::new(None);
+    for lang in 1..=6 {
+        g.switch(lang);
+        assert_eq!(g.levels().lines().count(), 30);
+        for level in 0..30 {
+            assert_eq!(g.level, level);
+            let mut cells = std::collections::HashMap::new();
+            for i in 0..g.words.len() {
+                let w = &g.words[i];
+                for (&c, ch) in w.cells.iter().zip(w.answer.chars()) {
+                    assert!(c.0 < 7 && c.1 < 7);
+                    assert_eq!(*cells.entry(c).or_insert(ch), ch);
+                }
+                let answer = w.answer;
+                if g.done() {
+                    break;
+                }
+                for (j, ch) in answer.chars().enumerate() {
+                    let (x, y) = g.pos(
+                        (0..g.letters.len())
+                            .find(|i| g.letters[*i] == ch && !g.chain.contains(i))
+                            .unwrap(),
+                    );
+                    g.pointer(if j == 0 { P::Down } else { P::Move }, x, y, 1.);
+                    if j + 1 == answer.chars().count() {
+                        assert_eq!(g.guess(), answer);
+                        g.pointer(P::Up, x, y, 2.);
+                    }
+                }
+                assert_ne!(g.found & (1 << i), 0);
+            }
+            assert!(g.done());
+            g.pointer(P::Down, 220., 620., 3.);
+        }
+        assert_eq!(g.level, 0);
+    }
+}
+#[test]
+fn save_and_reopen() {
+    let path = std::env::temp_dir().join(format!("starspell-{}.test", std::process::id()));
+    let mut g = Game::new(Some(path.clone()));
+    g.switch(1);
+    g.hint(1.);
+    for ch in "STAR".chars() {
+        g.pick(
+            g.pos(
+                (0..g.letters.len())
+                    .find(|i| g.letters[*i] == ch && !g.chain.contains(i))
+                    .unwrap(),
+            ),
+        )
+    }
+    g.submit(2.);
+    let mut r = Game::new(Some(path.clone()));
+    r.switch(1);
+    assert_eq!((r.found, r.hints), (1, g.hints));
+    assert_ne!(r.hints, 0);
+    fs::remove_file(path).unwrap();
+}
+#[test]
+fn preview() {
+    use drawnui::skia::{EncodedImageFormat, surfaces};
+    let Some(dir) = std::env::var_os("STARSPELL_PREVIEW") else {
+        return;
+    };
+    let mut g = Game::new(None);
+    for (lang, level) in [(1, 0), (5, 15), (6, 29), (3, 7), (4, 26), (2, 26)] {
+        g.switch(lang);
+        g.settings = lang == 3;
+        g.load(level);
+        if lang == 5 {
+            g.chain = vec![0, 1, 2];
+        }
+        if level == 29 {
+            g.found = 3;
+            g.hint(1.);
+        }
+        let mut s = surfaces::raster_n32_premul((440, 780)).unwrap();
+        g.draw(s.canvas(), 440., 780., 2000.);
+        let data = s
+            .image_snapshot()
+            .encode(None, EncodedImageFormat::PNG, 100)
+            .unwrap();
+        fs::write(
+            PathBuf::from(&dir).join(format!("Board{lang}.png")),
+            data.as_bytes(),
+        )
+        .unwrap();
+    }
+}
+#[test]
+fn keyboard_and_translations() {
+    let mut g = Game::new(None);
+    let source = [include_str!("art.rs"), include_str!("main.rs")].join("\n");
+    let keys = source
+        .split("self.tr(\"")
+        .skip(1)
+        .map(|s| s.split('"').next().unwrap())
+        .collect::<std::collections::HashSet<_>>();
+    assert_eq!(keys.len(), 21);
+    for lang in 1..=6 {
+        g.switch(lang);
+        if lang != 1 {
+            assert_eq!(g.dict.len(), keys.len());
+            for key in &keys {
+                assert!(!g.dict[key].is_empty())
+            }
+        }
+        for level in 0..30 {
+            g.load(level);
+            for i in 0..g.words.len() {
+                let answer = g.words[i].answer;
+                for ch in answer.to_lowercase().chars() {
+                    assert!(g.key(
+                        KeyKind::Char,
+                        "",
+                        &ch.to_string(),
+                        Modifiers::default(),
+                        false
+                    ));
+                }
+                assert_eq!(g.guess(), answer);
+                g.clear();
+            }
+        }
+    }
+}
+#[test]
+fn settings_and_progress() {
+    let path = std::env::temp_dir().join(format!("starspell-menu-{}.save", std::process::id()));
+    fs::write(&path, "1 1 8").unwrap();
+    let mut g = Game::new(Some(path.clone()));
+    g.pointer(P::Down, 399., 39., 0.);
+    assert!(g.settings);
+    g.pointer(P::Down, 220., row(1), 1.);
+    assert_eq!((g.level, g.found, g.hints), (1, 1, 8));
+    g.pointer(P::Down, 220., row(5), 2.);
+    assert_eq!(g.tr("Settings"), "Podešavanja");
+    assert_eq!((g.level, g.found, g.hints), (0, 0, 0));
+    for i in [7, 8] {
+        g.pointer(P::Down, 352., row(i), 3.)
+    }
+    g.pointer(P::Down, 220., 692., 4.);
+    assert!(!g.settings);
+    g.hint(5.);
+    let mut r = Game::new(Some(path.clone()));
+    assert_eq!(r.choice, 5);
+    assert!(!r.motion && !r.tips);
+    assert_eq!(r.hints, g.hints);
+    assert_ne!(r.hints, 0);
+    r.switch(1);
+    assert_eq!((r.level, r.found, r.hints), (1, 1, 8));
+    for f in [
+        path.with_extension("sr.save"),
+        path.with_extension("settings"),
+        path,
+    ] {
+        fs::remove_file(f).unwrap()
+    }
+}
+#[test]
+fn fonts_cover_all_text() {
+    let mut g = Game::new(None);
+    for ch in "Starspell".chars() {
+        assert_ne!(g.logo.unichar_to_glyph(ch as i32), 0)
+    }
+    for lang in 1..=6 {
+        g.switch(lang);
+        let mut text = g.levels().to_string();
+        for (key, value) in &g.dict {
+            text.push_str(key);
+            text.push_str(value);
+        }
+        for (_, name) in LANGS {
+            text.push_str(name)
+        }
+        text.push_str(" · ? / 0123456789");
+        for ch in text.chars().filter(|c| !c.is_control()) {
+            assert_ne!(g.face.unichar_to_glyph(ch as i32), 0, "{lang}: {ch}");
+        }
+    }
+}
+#[test]
+fn motion_respects_preferences() {
+    use drawnui::skia::{EncodedImageFormat, surfaces};
+    let mut g = Game::new(None);
+    let mut s = surfaces::raster_n32_premul((440, 780)).unwrap();
+    g.switch(1);
+    g.burst = 1000.;
+    let mut render = |motion, t, complete| {
+        g.motion = motion;
+        g.found = if complete {
+            (1 << g.words.len()) - 1
+        } else {
+            1
+        };
+        g.draw(s.canvas(), 440., 780., t);
+        let mut crop = |x, y, w, h| {
+            s.image_snapshot_with_bounds(drawnui::skia::IRect::from_xywh(x, y, w, h))
+                .unwrap()
+                .encode(None, EncodedImageFormat::PNG, 100)
+                .unwrap()
+                .as_bytes()
+                .to_vec()
+        };
+        (
+            crop(0, 0, 440, 429),
+            crop(0, 429, 50, 180),
+            crop(86, 450, 268, 260),
+        )
+    };
+    let a = render(true, 3000., false);
+    let b = render(true, 6000., false);
+    assert!(a.0 == b.0, "upper scene changed while idle");
+    assert!(a.1 != b.1, "water stopped");
+    assert!(a.2 != b.2, "wheel stopped");
+    assert!(a.0 != render(true, 1300., false).0);
+    assert!(a.0 == render(true, 1650., false).0);
+    assert!(render(true, 1700., true).0 != render(true, 3000., true).0);
+    assert!(render(false, 1300., false) == render(false, 6000., false));
+}
+#[test]
+fn button_alignment() {
+    use drawnui::skia::{EncodedImageFormat, surfaces};
+    let mut g = Game::new(None);
+    g.motion = false;
+    for scale in [1., 1.25, 1.5, 2.] {
+        let mut surface =
+            surfaces::raster_n32_premul(((440. * scale) as i32, (780. * scale) as i32)).unwrap();
+        for lang in 1..=6 {
+            g.switch(lang);
+            for mode in 0..3 {
+                g.settings = mode == 2;
+                g.load(if mode == 1 { 29 } else { 0 });
+                g.found = (1 << g.words.len()) - 1;
+                let y = if g.settings { 692. } else { 620. };
+                let c = surface.canvas();
+                g.draw(c, 440. * scale, 780. * scale, 2000.);
+                let pixels = surface.peek_pixels().unwrap();
+                let mut top = i32::MAX;
+                let mut bottom = 0;
+                for row in ((y - 19.) * scale) as i32..((y + 19.) * scale) as i32 {
+                    for x in (115. * scale) as i32..(325. * scale) as i32 {
+                        if pixels.get_color((x, row)).g() > 180 {
+                            top = top.min(row);
+                            bottom = bottom.max(row)
+                        }
+                    }
+                }
+                assert!(bottom > top);
+                let delta = (top + bottom + 1) as f32 / 2. - y * scale;
+                assert!(
+                    delta.abs() <= 1.5,
+                    "lang {lang} mode {mode} scale {scale} offset {delta}"
+                );
+                if lang == 6 && mode == 0 && scale == 1.25 {
+                    if let Some(dir) = std::env::var_os("STARSPELL_PREVIEW") {
+                        let image = surface
+                            .image_snapshot_with_bounds(drawnui::skia::IRect::from_xywh(
+                                112, 724, 327, 100,
+                            ))
+                            .unwrap();
+                        let png = image.encode(None, EncodedImageFormat::PNG, 100).unwrap();
+                        fs::write(PathBuf::from(dir).join("Button.png"), png.as_bytes()).unwrap()
+                    }
+                }
+            }
+        }
+    }
+}

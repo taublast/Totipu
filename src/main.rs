@@ -1,0 +1,345 @@
+#![cfg_attr(not(test), windows_subsystem = "windows")]
+use drawnui::skia::{Data, FontMgr, RuntimeEffect, Typeface};
+use drawnui::{App, Frame, KeyKind, Modifiers, PointerKind as P};
+use std::{fs, path::PathBuf};
+mod art;
+mod locale;
+use locale::*;
+
+const LEVELS: &str = include_str!("puzzles.txt");
+type Pt = (f32, f32);
+type Cell = (usize, usize);
+struct Word {
+    answer: &'static str,
+    cells: Vec<Cell>,
+}
+struct Game {
+    lang: usize,
+    choice: usize,
+    os: usize,
+    dict: Dict,
+    settings: bool,
+    motion: bool,
+    tips: bool,
+    focus: usize,
+    level: usize,
+    letters: Vec<char>,
+    words: Vec<Word>,
+    found: u32,
+    hints: u64,
+    chain: Vec<usize>,
+    drag: Option<Pt>,
+    scale: f32,
+    offset: Pt,
+    msg: String,
+    until: f64,
+    pending: bool,
+    burst: f64,
+    face: Typeface,
+    logo: Typeface,
+    sky: RuntimeEffect,
+    cached_sky: Option<(usize, drawnui::skia::Image)>,
+    orbit: RuntimeEffect,
+    reward: RuntimeEffect,
+    save: Option<PathBuf>,
+}
+fn near(a: Pt, b: Pt, r: f32) -> bool {
+    (a.0 - b.0).hypot(a.1 - b.1) < r
+}
+impl Game {
+    fn new(save: Option<PathBuf>) -> Self {
+        let fm = FontMgr::new();
+        let font = |bytes: &[u8]| {
+            fm.new_from_data(Data::new_copy(bytes), None)
+                .expect("embedded font")
+        };
+        let face = font(include_bytes!("../fonts/Nunito.ttf"));
+        let logo = font(include_bytes!("../fonts/Lobster.ttf"));
+        let sky = RuntimeEffect::make_for_shader(include_str!("sky.sksl"), None).unwrap();
+        let orbit = RuntimeEffect::make_for_shader(include_str!("orbit.sksl"), None).unwrap();
+        let mut g = Self {
+            lang: 1,
+            choice: 0,
+            os: system(),
+            dict: Dict::new(),
+            settings: false,
+            motion: true,
+            tips: true,
+            focus: 0,
+            level: 0,
+            letters: vec![],
+            words: vec![],
+            found: 0,
+            hints: 0,
+            chain: vec![],
+            drag: None,
+            scale: 1.,
+            offset: (0., 0.),
+            msg: String::new(),
+            until: 0.,
+            pending: false,
+            burst: -5000.,
+            face,
+            logo,
+            sky,
+            cached_sky: None,
+            orbit,
+            reward: RuntimeEffect::make_for_shader(include_str!("reward.sksl"), None).unwrap(),
+            save,
+        };
+        g.restore();
+        g
+    }
+    fn load(&mut self, index: usize) {
+        self.level = index % self.levels().lines().count();
+        let mut fields = self
+            .levels()
+            .lines()
+            .nth(self.level)
+            .unwrap()
+            .split_whitespace();
+        self.letters = fields.next().unwrap().chars().collect();
+        self.words = fields
+            .map(|s| {
+                let (answer, coord) = s.split_once(':').unwrap();
+                let [x, y, d] = std::array::from_fn(|i| (coord.as_bytes()[i] - b'0') as usize);
+                Word {
+                    answer,
+                    cells: (0..answer.chars().count())
+                        .map(|i| (x + d * i, y + (1 - d) * i))
+                        .collect(),
+                }
+            })
+            .collect();
+        self.found = 0;
+        self.hints = 0;
+        self.clear();
+        self.until = 0.;
+        self.burst = -5000.;
+    }
+    fn persist(&self) {
+        if let Some(p) = self.progress() {
+            let _ = fs::write(p, format!("{} {} {}", self.level, self.found, self.hints));
+        }
+    }
+    fn clear(&mut self) {
+        self.chain.clear();
+        self.drag = None;
+    }
+    fn done(&self) -> bool {
+        self.found.count_ones() as usize == self.words.len()
+    }
+    fn shown(&self, c: Cell) -> bool {
+        self.words
+            .iter()
+            .enumerate()
+            .any(|(i, w)| self.found & (1 << i) != 0 && w.cells.contains(&c))
+    }
+    fn hinted(&self, c: Cell) -> bool {
+        self.hints & (1 << (c.0 + 7 * c.1)) != 0
+    }
+    fn hint(&mut self, t: f64) {
+        if let Some(&c) = self
+            .words
+            .iter()
+            .flat_map(|w| &w.cells)
+            .find(|&&c| !self.shown(c) && !self.hinted(c))
+        {
+            self.hints |= 1 << (c.0 + 7 * c.1);
+            self.persist();
+            self.say(self.tr("Letter revealed"), t)
+        } else {
+            self.say(self.tr("Trace revealed words"), t)
+        }
+    }
+    fn pos(&self, i: usize) -> Pt {
+        let a = std::f32::consts::TAU * i as f32 / self.letters.len() as f32;
+        (220. + 104. * a.sin(), 581. - 104. * a.cos())
+    }
+    fn pick(&mut self, p: Pt) {
+        if let Some(i) = (0..self.letters.len()).find(|&i| near(p, self.pos(i), 35.)) {
+            let n = self.chain.len();
+            if n >= 2 && self.chain[n - 2] == i {
+                self.chain.pop();
+            } else if !self.chain.contains(&i) {
+                self.chain.push(i)
+            }
+        }
+    }
+    fn guess(&self) -> String {
+        self.chain.iter().map(|&i| self.letters[i]).collect()
+    }
+    fn say(&mut self, msg: &str, t: f64) {
+        self.msg = msg.into();
+        self.until = t + 1250.;
+    }
+    fn submit(&mut self, t: f64) {
+        let word = self.guess();
+        self.clear();
+        if let Some(i) = self.words.iter().position(|w| w.answer == word) {
+            if self.found & (1 << i) != 0 {
+                self.say(self.tr("Already found"), t);
+                return;
+            }
+            self.found |= 1 << i;
+            for (j, w) in self.words.iter().enumerate() {
+                if w.cells.iter().all(|&c| self.shown(c)) {
+                    self.found |= 1 << j;
+                }
+            }
+            if self.motion {
+                self.burst = t;
+            }
+            self.say(&format!("{word}  ·  {}", self.tr("Great job!")), t);
+            self.persist()
+        } else if word.chars().count() > 1 {
+            self.say(self.tr("Try another word"), t)
+        }
+    }
+    fn next(&mut self) {
+        self.load(self.level + 1);
+        self.persist()
+    }
+}
+impl App for Game {
+    fn frame(&mut self, f: &mut Frame) -> bool {
+        if std::mem::take(&mut self.pending) {
+            self.submit(f.time_ms)
+        }
+        self.draw(f.surface.canvas(), f.width, f.height, f.time_ms);
+        // Continuous redraw drives lake and wheel only.
+        (self.motion && !self.settings) || f.time_ms < self.until
+    }
+    fn pointer(&mut self, k: P, x: f32, y: f32, t: f64) {
+        let p = (
+            (x - self.offset.0) / self.scale,
+            (y - self.offset.1) / self.scale,
+        );
+        match k {
+            P::Down => {
+                if self.settings {
+                    if (p.0 - 220.).abs() < 172. {
+                        if let Some(i) = (0..9).find(|&i| (p.1 - row(i)).abs() < 24.) {
+                            self.setting(i)
+                        } else if (p.1 - 692.).abs() < 29. {
+                            self.toggle_menu()
+                        }
+                    }
+                    return;
+                }
+                if near(p, (399., 39.), 26.) {
+                    self.toggle_menu();
+                    return;
+                }
+
+                self.clear();
+                if self.done() {
+                    if (p.0 - 220.).abs() < 116. && (p.1 - 620.).abs() < 30. {
+                        self.next()
+                    }
+                    return;
+                }
+                if near(p, (47., 688.), 33.) {
+                    let before = self.letters.clone();
+                    let mut seed = t.to_bits();
+                    for i in (1..self.letters.len()).rev() {
+                        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                        self.letters.swap(i, (seed >> 32) as usize % (i + 1));
+                    }
+                    if self.letters == before {
+                        self.letters.rotate_left(1)
+                    }
+                    self.say(self.tr("Shuffled"), t);
+                    return;
+                }
+                if near(p, (393., 688.), 33.) {
+                    self.hint(t);
+                    return;
+                }
+                self.pick(p);
+                if !self.chain.is_empty() {
+                    self.drag = Some(p)
+                }
+            }
+            P::Move | P::Up if self.drag.is_some() => {
+                let (x, y) = self.drag.unwrap();
+                let steps = ((x - p.0).hypot(y - p.1) / 10.).ceil().clamp(1., 100.) as usize;
+                for i in 1..=steps {
+                    let u = i as f32 / steps as f32;
+                    self.pick((x + (p.0 - x) * u, y + (p.1 - y) * u))
+                }
+                self.drag = Some(p);
+                if matches!(k, P::Up) {
+                    self.submit(t)
+                }
+            }
+            P::Cancel => self.clear(),
+            _ => {}
+        }
+    }
+    fn blur(&mut self) {
+        self.clear()
+    }
+    fn key(&mut self, k: KeyKind, key: &str, text: &str, _: Modifiers, repeat: bool) -> bool {
+        if repeat || self.drag.is_some() {
+            return false;
+        }
+        if matches!(k, KeyKind::Char) && !self.settings && !self.done() {
+            for ch in text.chars().flat_map(char::to_uppercase) {
+                if let Some(i) = (0..self.letters.len())
+                    .find(|&i| self.letters[i] == ch && !self.chain.contains(&i))
+                {
+                    self.chain.push(i)
+                }
+            }
+            return true;
+        }
+        if !matches!(k, KeyKind::Down) {
+            return false;
+        }
+        if key == "F2" {
+            self.toggle_menu();
+            return true;
+        }
+        if self.settings {
+            match key {
+                "Escape" => self.toggle_menu(),
+                "ArrowUp" => self.focus = (self.focus + 9) % 10,
+                "ArrowDown" | "Tab" => self.focus = (self.focus + 1) % 10,
+                "Enter" | "Space" => self.setting(self.focus),
+                _ => return false,
+            }
+            return true;
+        }
+        if self.done() {
+            if key == "Enter" {
+                self.next()
+            }
+            return true;
+        }
+        match key {
+            "Enter" => self.pending = true,
+            "Escape" => self.clear(),
+            "Backspace" => {
+                self.chain.pop();
+            }
+            _ => return false,
+        }
+        true
+    }
+}
+fn main() {
+    // Keep both licenses in standalone binary as well as source distribution.
+    std::hint::black_box((
+        include_str!("../fonts/lobster-OFL.txt"),
+        include_str!("../fonts/nunito-OFL.txt"),
+    ));
+    drawnui::run_sized("Starspell", 440., 780., || {
+        Box::new(Game::new(
+            std::env::var_os("LOCALAPPDATA").map(|s| PathBuf::from(s).join("Starspell-v1.save")),
+        ))
+    });
+}
+
+#[cfg(test)]
+mod tests;

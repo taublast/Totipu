@@ -20,7 +20,7 @@ Drag from letter to letter, then release. Drag over matching cells to preview yo
 
 Type letters and press Enter to submit. Backspace removes one letter. Escape clears selection. Enter after completion opens next level. Shuffle rearranges letters. Shuffle is free. Tap ? to spend 1 gem and reveal one letter in gold. Each completed level earns 2 gems. Players start with 3 gems shared across languages. Existing saves receive credit for completed levels in current run.
 
-Open settings with top-right sliders or F2. Choose System, English, Español, Français, Português, Srpski (Latin) or Русский. Use arrows and Enter to select, Escape to return. Animation and keyboard tip switches apply across languages. Type using matching keyboard layout, including accents, or trace letters directly.
+Open settings with top-right sliders or F2. Choose System, English, Español, Français, Português, Srpski (Latin) or Русский. Use arrows and Enter to select, Escape to return. Animations and Sounds apply across languages. Desktop always shows keyboard prompt during play. Mobile hides it. Type using matching keyboard layout, including accents, or trace letters directly.
 
 Each language has 50 levels. Progress saves separately per language. Preferences use Totipu-v1.settings and additional languages use Totipu-v1.<code>.save in %LOCALAPPDATA%. English progress saves in **%LOCALAPPDATA%\Totipu-v1.save**. Play again after level 50 restarts from level 1.
 

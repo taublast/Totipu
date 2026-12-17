@@ -19,7 +19,7 @@ pub fn system() -> usize {
         .unwrap_or(1)
 }
 pub fn row(i: usize) -> f32 {
-    152. + i as f32 * 51. + if i >= 7 { 21. } else { 0. }
+    152. + i as f32 * 51. + if i >= 7 { 46. } else { 0. }
 }
 // Pre-v2 saves use positional word and tile masks. Finish started boards on
 // their original layout, then switch to current progression at next level.
@@ -93,7 +93,8 @@ impl Game {
         let mut items = prefs.split_whitespace();
         let code = items.next().unwrap_or("auto");
         self.motion = items.next() != Some("false");
-        self.tips = items.next() != Some("false");
+        // Keep sound in its original slot for older saves and clients.
+        let _ = items.next();
         self.sounds = items.next() != Some("false");
         self.switch(LANGS.iter().position(|l| l.0 == code).unwrap_or(0));
     }
@@ -135,8 +136,7 @@ impl Game {
         match i {
             0..=6 => self.switch(i),
             7 => self.motion = !self.motion,
-            8 => self.tips = !self.tips,
-            9 => {
+            8 => {
                 self.sounds = !self.sounds;
                 if self.sounds {
                     voice::play(voice::Call::Hint)
@@ -151,8 +151,8 @@ impl Game {
             let _ = store::write(
                 p.with_extension("settings"),
                 format!(
-                    "{} {} {} {}",
-                    LANGS[self.choice].0, self.motion, self.tips, self.sounds
+                    "{} {} true {}",
+                    LANGS[self.choice].0, self.motion, self.sounds
                 ),
             );
         }

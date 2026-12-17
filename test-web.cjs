@@ -32,7 +32,8 @@ server.listen(0,'localhost',async()=>{
       assert(await preview.evaluate(()=>window.duiStats.frames>0))
       await preview.close()
     }
-    // Compare same-size renders with keyboard tips enabled and disabled.
+    // Legacy preferences must not hide desktop prompt or expose it on mobile.
+    const prompts=[]
     for (const mobile of [false,true]) {
       const device = await browser.newPage({viewport:{width:440,height:780},isMobile:mobile,hasTouch:mobile})
       await device.addInitScript(()=>{
@@ -53,14 +54,16 @@ server.listen(0,'localhost',async()=>{
         await device.mouse.click(47,688)
         assert.equal(await device.evaluate(()=>window.callCount),0)
         await device.mouse.click(399,39)
-        await device.mouse.click(220,mobile?607:632)
+        await device.mouse.click(220,607)
         await device.mouse.click(220,692)
         await device.mouse.click(47,688)
         assert.ok(await device.evaluate(()=>window.callCount)>=1) // toggle preview starts sound
       }
-      assert.equal(renders[0].equals(renders[1]),mobile,'Keyboard prompt should only change on desktop')
+      assert(renders[0].equals(renders[1]),'Legacy preference changed prompt')
+      prompts.push(renders[0])
       await device.close()
     }
+    assert(!prompts[0].equals(prompts[1]),"Desktop and mobile prompts should differ")
     // Shuffle plays the reveal chime through drawnui-audio: its Web Audio output must be running.
     // The chime's own samples are checked by the Rust tests (sparkle_buffers).
     const audioPage=await browser.newPage({viewport:{width:440,height:780}})

@@ -267,11 +267,8 @@ impl Game {
             pill(c, 220., 388., mw, mh, 30., 0xee0d1036);
             label(self.tr("Settings"), 220., title_y, 27., WHITE);
             label(self.tr("Language"), 220., title_y + 37., 16., GOLD);
-            for i in 0..10 {
-                if self.mobile && i == 8 {
-                    continue;
-                }
-                let (x, y) = self.option(i);
+            for i in 0..9 {
+                let (x, y) = l.option(i);
                 c.save();
                 c.translate((x - 220., 0.));
                 if self.focus == i {
@@ -293,8 +290,7 @@ impl Game {
                 let title = match i {
                     0 => format!("{} ({})", self.tr("System"), LANGS[self.os].1),
                     7 => self.tr("Animations").into(),
-                    8 => self.tr("Keyboard tips").into(),
-                    9 => self.tr("Sounds").into(),
+                    8 => self.tr("Sounds").into(),
                     _ => LANGS[i].1.to_string(),
                 };
                 label(&title, 197., y, 17., WHITE);
@@ -304,11 +300,7 @@ impl Game {
                         disk(c, (357., y), 5., GOLD)
                     }
                 } else {
-                    let on = match i {
-                        7 => self.motion,
-                        8 => self.tips,
-                        _ => self.sounds,
-                    };
+                    let on = if i == 7 { self.motion } else { self.sounds };
                     pill(
                         c,
                         352.,
@@ -323,7 +315,7 @@ impl Game {
                 c.restore();
             }
             let (_, y) = l.back();
-            if self.focus == 10 {
+            if self.focus == 9 {
                 pill(c, 220., y, 300., 58., 29., GOLD)
             }
             button(y, 296., 54., PINK, self.tr("Back to game"), 20.);
@@ -686,7 +678,7 @@ impl Game {
                 }
                 label(name, x, 736., 14., WHITE)
             }
-            if self.tips && !self.mobile {
+            if !self.mobile {
                 label(
                     self.tr("Or type and press Enter"),
                     220.,

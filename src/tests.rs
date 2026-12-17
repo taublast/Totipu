@@ -192,7 +192,7 @@ fn keyboard_and_translations() {
         .skip(1)
         .map(|s| s.split('"').next().unwrap())
         .collect::<std::collections::HashSet<_>>();
-    assert_eq!(keys.len(), 24);
+    assert_eq!(keys.len(), 23);
     for lang in 1..=6 {
         g.switch(lang);
         if lang != 1 {
@@ -224,6 +224,7 @@ fn keyboard_and_translations() {
 fn settings_and_progress() {
     let path = std::env::temp_dir().join(format!("totipu-menu-{}.save", std::process::id()));
     fs::write(&path, "1 1 8").unwrap();
+    fs::write(path.with_extension("settings"), "en true false true").unwrap();
     let mut g = Game::new(Some(path.clone()));
     g.pointer(P::Down, 399., 39., 0.);
     assert!(g.settings);
@@ -232,7 +233,7 @@ fn settings_and_progress() {
     g.pointer(P::Down, 220., row(5), 2.);
     assert_eq!(g.tr("Settings"), "Podešavanja");
     assert_eq!((g.level, g.found, g.hints), (0, 0, 0));
-    for i in [7, 8, 9] {
+    for i in [7, 8] {
         g.pointer(P::Down, 352., row(i), 3.)
     }
     g.pointer(P::Down, 220., 692., 4.);
@@ -240,7 +241,7 @@ fn settings_and_progress() {
     g.hint(5.);
     let mut r = Game::new(Some(path.clone()));
     assert_eq!(r.choice, 5);
-    assert!(!r.motion && !r.tips && !r.sounds);
+    assert!(!r.motion && !r.sounds);
     assert_eq!(r.hints, g.hints);
     assert_ne!(r.hints, 0);
     r.switch(1);

@@ -37,7 +37,6 @@ struct Game {
     dict: Dict,
     settings: bool,
     motion: bool,
-    tips: bool,
     mobile: bool,
     #[cfg(any(target_os = "android", target_os = "ios"))]
     insets: drawnui::Thickness,
@@ -94,7 +93,6 @@ impl Game {
             dict: Dict::new(),
             settings: false,
             motion: true,
-            tips: true,
             #[cfg(any(target_os = "android", target_os = "ios"))]
             insets: Default::default(),
             #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -134,14 +132,6 @@ impl Game {
         };
         g.restore();
         g
-    }
-    fn option(&self, i: usize) -> Pt {
-        let (x, y) = self.layout.option(i);
-        if self.mobile && i >= 7 {
-            (x, y + if i == 7 { 25. } else { -25. })
-        } else {
-            (x, y)
-        }
     }
     fn load(&mut self, index: usize) {
         self.reveal_pending = true;
@@ -381,9 +371,7 @@ impl App for Game {
                     let q = l.menu.local(screen);
                     let hit =
                         |(a, b): Pt, w: f32, h: f32| (q.0 - a).abs() < w && (q.1 - b).abs() < h;
-                    if let Some(i) = (0..10)
-                        .find(|&i| !(self.mobile && i == 8) && hit(self.option(i), 170., 24.))
-                    {
+                    if let Some(i) = (0..9).find(|&i| hit(l.option(i), 170., 24.)) {
                         self.setting(i)
                     } else if hit(l.back(), 148., 27.) {
                         self.toggle_menu()
@@ -500,11 +488,8 @@ impl App for Game {
             match key {
                 "Escape" => self.toggle_menu(),
                 "ArrowUp" | "ArrowDown" | "Tab" => {
-                    let step = if key == "ArrowUp" { 10 } else { 1 };
-                    self.focus = (self.focus + step) % 11;
-                    if self.mobile && self.focus == 8 {
-                        self.focus = (self.focus + step) % 11;
-                    }
+                    let step = if key == "ArrowUp" { 9 } else { 1 };
+                    self.focus = (self.focus + step) % 10;
                 }
                 "Enter" | "Space" => self.setting(self.focus),
                 _ => return false,

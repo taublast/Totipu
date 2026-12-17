@@ -8,7 +8,7 @@ Built with Rust and DrawnUI 1.8.7 for Android, Windows and browsers. Run `Totipu
 
 ## Meet Totipu
 
-Tap fluffy Totipu beside prompt to check hint price for free. He whistles, chirps and trills when you find words or finish levels. Toggle Totipu voice in settings independently of animations. Existing Starspell saves and preferences copy over automatically when corresponding Totipu file is missing.
+Tap fluffy Totipu beside prompt to check hint price for free. He chirps when you find words and calls out “To-ti-pu!” when you finish levels. Toggle Totipu voice in settings independently of animations. Existing Starspell saves and preferences copy over automatically when corresponding Totipu file is missing.
 
 Portrait stacks puzzle and wheel. Square and wide windows place puzzle on left, wheel on right, and settings in two columns. Resize at any time. Active drags cancel on resize.
 

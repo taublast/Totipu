@@ -9,40 +9,45 @@ pub enum Call {
     Celebrate,
 }
 
-// Length and following pause in ms, four pitch landmarks in Hz, relative gain.
-type Note = (u32, u32, [f32; 4], f32);
+#[derive(Clone, Copy)]
+enum Syllable {
+    Ti,
+    Pu,
+    To,
+    Ya,
+    Pi,
+    Ha,
+}
+use Syllable::*;
+
+// Syllable, duration and following pause in ms, pitch contour in Hz, gain.
+type Note = (Syllable, u32, u32, [f32; 4], f32);
 impl Call {
     fn sounds(self) -> &'static [Note] {
         match self {
             Self::Curious => &[
-                (62, 38, [2260., 2580., 1910., 1550.], 0.51),
-                (133, 0, [1490., 1840., 2040., 2930.], 0.76),
+                (Ti, 139, 34, [510., 585., 502., 451.], 0.85),
+                (Pu, 211, 0, [441., 493., 684., 760.], 0.94),
             ],
-            Self::Peep => &[
-                (111, 23, [1560., 2450., 1940., 1320.], 0.74),
-                (46, 0, [1740., 1910., 1660., 1510.], 0.38),
-            ],
+            Self::Peep => &[(Pu, 216, 0, [514., 658., 507., 363.], 0.86)],
             Self::Chirp => &[
-                (78, 24, [1500., 2330., 2520., 1900.], 0.69),
-                (123, 0, [1910., 3020., 2960., 2140.], 0.78),
+                (Pi, 130, 22, [526., 690., 619., 576.], 0.86),
+                (Ya, 211, 0, [580., 806., 730., 503.], 0.91),
             ],
             Self::Hop => &[
-                (48, 17, [2610., 2810., 2010., 1650.], 0.57),
-                (52, 24, [2750., 2960., 2170., 1880.], 0.62),
-                (106, 0, [1600., 1850., 2650., 3120.], 0.75),
+                (Ha, 112, 34, [497., 703., 515., 472.], 0.76),
+                (Pi, 169, 0, [584., 746., 703., 531.], 0.89),
             ],
             Self::Celebrate => &[
-                (89, 29, [1340., 2110., 2270., 1690.], 0.73),
-                (102, 26, [1720., 2760., 2620., 1940.], 0.79),
-                (43, 12, [2940., 3260., 2450., 2090.], 0.54),
-                (39, 9, [3120., 3330., 2520., 2220.], 0.51),
-                (124, 0, [2190., 3020., 2690., 1700.], 0.76),
+                (To, 145, 21, [435., 553., 510., 476.], 0.82),
+                (Ti, 135, 37, [572., 676., 605., 590.], 0.89),
+                (Pu, 321, 0, [635., 810., 748., 465.], 1.),
             ],
         }
     }
 
     pub fn mouth(self, mut ms: f32) -> f32 {
-        for &(duration, pause, _, volume) in self.sounds() {
+        for &(_, duration, pause, _, volume) in self.sounds() {
             if ms < duration as f32 {
                 return envelope(ms / duration as f32) * volume;
             }
@@ -66,27 +71,64 @@ fn envelope(t: f32) -> f32 {
 #[cfg(any(windows, test, target_os = "emscripten", target_os = "android"))]
 fn phrase(call: Call) -> Vec<u8> {
     let mut pcm = Vec::new();
-    for &(duration, pause, pitch, volume) in call.sounds() {
+    let mut seed = 729u32;
+    let mut previous = 0.;
+    for &(syllable, duration, pause, pitch, volume) in call.sounds() {
         let frames = duration * 22050 / 1000;
         let mut phase = 0f32;
+        let onset = match syllable {
+            Ti | To => 0.026,
+            Pu | Pi => 0.018,
+            Ha => 0.034,
+            Ya => 0.008,
+        };
         for i in 0..frames {
-            let t = i as f32 / (frames - 1) as f32;
             let seconds = i as f32 / 22050.;
-            // Smooth the bends between pitch landmarks, then add a quick warble.
+            let t = ((seconds - onset) / (duration as f32 * 0.001 - onset)).clamp(0., 1.);
             let segment = ((3. * t) as usize).min(2);
             let x = 3. * t - segment as f32;
             let glide =
                 pitch[segment] + (pitch[segment + 1] - pitch[segment]) * x * x * (3. - 2. * x);
-            let trill = (TAU * seconds * (24. + 9. * t)).sin();
-            let flutter = 0.012 * trill + 0.004 * (TAU * seconds * 53.).sin();
-            phase += TAU * glide * 0.88 * (1. + flutter) / 22050.;
-            let whistle = phase.sin() + 0.085 * (2. * phase).sin() + 0.025 * (3. * phase).sin();
-            let sample = whistle * (1. + 0.085 * trill) * envelope(t) * volume * 6100.;
+            let freq = glide
+                * (1. + 0.013 * (TAU * seconds * 10.).sin() + 0.005 * (TAU * seconds * 37.).sin());
+            phase += TAU * freq / 22050.;
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let noise = seed as i32 as f32 / 2147483648.;
+            let hiss = noise - previous;
+            previous = noise;
+            let open = (t * 3.6).min(1.);
+            let (f1, f2, f3) = match syllable {
+                Ti | Pi => (420. + 110. * open, 3150. + 300. * open, 4200.),
+                Pu => (550. - 90. * open, 1640. - 450. * open, 3400.),
+                To => (740., 1490. - 180. * open, 3550.),
+                Ya => (460. + 670. * open, 3450. - 1450. * open, 3900.),
+                Ha => (1050., 1880., 3650.),
+            };
+            let mut vowel = 0.;
+            for k in 1..=12 {
+                let h = k as f32;
+                let hz = h * freq;
+                let band = |center: f32, width: f32| 1. / (1. + ((hz - center) / width).powi(2));
+                let amp = 0.15 / h
+                    + 0.74 * band(f1, 255.)
+                    + 0.39 * band(f2, 230.)
+                    + 0.14 * band(f3, 315.);
+                vowel += amp * (phase * h + 0.28 * h * h).sin();
+            }
+            let puff = match syllable {
+                Ti | To => hiss * 0.13,
+                Pu | Pi => noise * 0.15 + (TAU * seconds * 850.).sin() * 0.15,
+                Ha => noise * 0.18,
+                Ya => 0.,
+            };
+            let burst = envelope((seconds / onset).min(1.));
+            let sample =
+                (vowel * envelope(t) * (1. + noise * 0.052) + puff * burst) * volume * 8350.;
             pcm.extend_from_slice(&(sample as i16).to_le_bytes());
         }
         pcm.resize(pcm.len() + (pause * 22050 / 1000 * 2) as usize, 0);
     }
-    // Faint early reflections soften the whistle on small speakers.
+    // Faint early reflections soften each call on small speakers.
     let dry = pcm
         .chunks_exact(2)
         .map(|s| i16::from_le_bytes([s[0], s[1]]))
@@ -200,7 +242,20 @@ fn speech_buffers() {
             .unwrap();
         assert!((4000..15000).contains(&peak));
         assert_eq!(&w[w.len() - 2..], &[0, 0]);
-        assert_eq!(call.mouth(500.), 0.);
+        let end: u32 = call
+            .sounds()
+            .iter()
+            .map(|(_, length, pause, _, _)| length + pause)
+            .sum();
+        assert_eq!(call.mouth(end as f32), 0.);
+        assert_eq!(
+            (w.len() - 44) / 2,
+            call.sounds()
+                .iter()
+                .map(|(_, d, p, _, _)| (d * 22050 / 1000 + p * 22050 / 1000) as usize)
+                .sum::<usize>()
+                + 1403
+        );
         assert_eq!(&w[8..12], b"WAVE");
     }
 }

@@ -348,23 +348,6 @@ impl Game {
 
         let age = (t - self.placed_at) as f32;
         let happy = self.placed != 0 && (0.0..1000.).contains(&age);
-        let n = self.words.len() as f32;
-        pill(c, 220., 79., n * 31. + 12., 17., 8.5, 0xbc091332);
-        for i in 0..self.words.len() {
-            pill(
-                c,
-                220. + (i as f32 - (n - 1.) / 2.) * 31.,
-                79.,
-                25.,
-                5.,
-                3.,
-                if self.found & (1 << i) != 0 {
-                    GOLD
-                } else {
-                    0x91becff4
-                },
-            )
-        }
         let cells = || {
             self.words
                 .iter()

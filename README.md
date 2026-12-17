@@ -1,10 +1,14 @@
+![Totipu with glowing letters under northern lights](assets/banner.png)
+
 # Totipu
 
-Word puzzles for Windows and browsers. Run Totipu.exe or build from source with Rust and DrawnUI 1.8.7.
+Connect letters to fill crossword grids with Totipu, your fluffy puzzle companion. Play 30 levels per language in English, French, Spanish, Portuguese, Serbian (Latin) and Russian.
 
-## Totipu
+Built with Rust and DrawnUI 1.8.7 for Windows and browsers. Run `Totipu.exe` for offline play or build from source using instructions below.
 
-Tap fluffy Totipu beside prompt to check hint price for free. He speaks in short synthesized syllables on Windows. Toggle Totipu voice in settings independently of animations. Existing Starspell saves and preferences copy over automatically when corresponding Totipu file is missing.
+## Meet Totipu
+
+Tap fluffy Totipu beside prompt to check hint price for free. He speaks in short synthesized syllables. Toggle Totipu voice in settings independently of animations. Existing Starspell saves and preferences copy over automatically when corresponding Totipu file is missing.
 
 Portrait stacks puzzle and wheel. Square and wide windows place puzzle on left, wheel on right, and settings in two columns. Resize at any time. Active drags cancel on resize.
 
@@ -35,6 +39,10 @@ Install Node.js, PowerShell, Emscripten SDK and Rust target via `rustup target a
 Default public URL is https://totipu.drawnui.net/. Set TOTIPU_URL before building to change it. English lives at root, with /es/, /fr/, /pt/, /sr/ (Latin) and /ru/ for translations. Localized HTML, canonical links, language alternates, structured data, social cards, robots.txt and sitemap.xml come from package.cjs and web/pages.json. Desktop renderer generates icon and share artwork without loading player saves.
 
 Opening any language URL selects that language. Choosing System in settings opens corresponding browser language, falling back to English. Progress and preferences use browser local storage for this origin. When storage is blocked, progress lasts only during current game session.
+
+## Artwork
+
+[Repository banner](assets/banner.png) (1280 × 640) doubles as GitHub social preview. [Open Graph image](assets/og.png) (1200 × 630) matches web build.
 
 ## Visuals in version 1.5.2
 

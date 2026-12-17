@@ -1,9 +1,13 @@
 use std::{ffi::CString, path::PathBuf};
 unsafe extern "C" {
+    fn totipu_mobile() -> i32;
     fn totipu_language() -> usize;
     fn totipu_read(key: *const i8, buf: *mut u8, size: usize) -> usize;
     fn totipu_write(key: *const i8, value: *const i8);
     pub fn totipu_audio(data: *const u8, len: usize);
+}
+pub fn is_mobile() -> bool {
+    unsafe { totipu_mobile() != 0 }
 }
 pub fn system() -> usize {
     unsafe { totipu_language() }

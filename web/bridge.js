@@ -1,4 +1,11 @@
 addToLibrary({
+  // iPadOS may report desktop Safari even when connected to a keyboard.
+  totipu_mobile: () => Number(
+    navigator.userAgentData?.mobile ||
+    /Android|iPhone|iPad|iPod|Mobile|Tablet|Silk/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
+    matchMedia('(pointer: coarse) and (hover: none)').matches
+  ),
   totipu_language: () => window.totipuSystem,
   totipu_read__deps: ['$UTF8ToString', '$stringToUTF8'],
   totipu_read: (key, buf, size) => {

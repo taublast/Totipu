@@ -656,7 +656,7 @@ impl Game {
                 }
                 label(name, x, 736., 14., WHITE)
             }
-            if self.tips {
+            if self.tips && !self.mobile_browser {
                 label(
                     self.tr("Or type and press Enter"),
                     220.,

@@ -8,7 +8,7 @@ const server=http.createServer((req,res)=>{
   res.setHeader('Content-Type',({wasm:'application/wasm',js:'text/javascript',css:'text/css',png:'image/png'})[file.split('.').pop()]||'text/html; charset=utf-8')
   fs.createReadStream(file).pipe(res)
 })
-server.listen(0,'127.0.0.1',async()=>{
+server.listen(0,'localhost',async()=>{
   let browser
   try{
     browser=await chromium.launch({channel:'chrome',headless:true})
@@ -17,7 +17,7 @@ server.listen(0,'127.0.0.1',async()=>{
     page.on('pageerror',e=>{console.error(e);errors.push(e)})
     page.on('console',msg=>{if(msg.type()==='error')console.log(msg.text().slice(0,200))})
     const sitemap=fs.readFileSync('dist/sitemap.xml','utf8')
-    const origin='http://127.0.0.1:'+server.address().port
+    const origin='http://localhost:'+server.address().port
     for(const [width,height] of [[390,844],[1280,720]]){
       const preview=await browser.newPage({viewport:{width,height}})
       let release
@@ -31,6 +31,21 @@ server.listen(0,'127.0.0.1',async()=>{
       await preview.waitForSelector('#boot.done',{state:'attached',timeout:15000})
       assert(await preview.evaluate(()=>window.duiStats.frames>0))
       await preview.close()
+    }
+    // Compare same-size renders with keyboard tips enabled and disabled.
+    for (const mobile of [false,true]) {
+      const device = await browser.newPage({viewport:{width:440,height:780},isMobile:mobile,hasTouch:mobile})
+      await device.addInitScript(()=>{
+        localStorage.setItem('Totipu-v1.settings','en false '+new URLSearchParams(location.search).get('tips')+' false')
+      })
+      const renders = []
+      for (const tips of [false,true]) {
+        await device.goto(origin+'/?tips='+tips)
+        await device.waitForSelector('#boot',{state:'detached'})
+        renders.push(await device.screenshot({clip:{x:90,y:740,width:260,height:30}}))
+      }
+      assert.equal(renders[0].equals(renders[1]),mobile,'Keyboard prompt should only change on desktop')
+      await device.close()
     }
     for(const [lang,name,genre,desc] of pages){
       const code=lang.slice(0,2), dir=code==='en'?'':code+'/'

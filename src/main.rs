@@ -37,6 +37,7 @@ struct Game {
     settings: bool,
     motion: bool,
     tips: bool,
+    mobile_browser: bool,
     focus: usize,
     level: usize,
     letters: Vec<char>,
@@ -87,6 +88,10 @@ impl Game {
             settings: false,
             motion: true,
             tips: true,
+            #[cfg(target_os = "emscripten")]
+            mobile_browser: browser::is_mobile(),
+            #[cfg(not(target_os = "emscripten"))]
+            mobile_browser: false,
             focus: 0,
             level: 0,
             letters: vec![],

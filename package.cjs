@@ -22,7 +22,7 @@ const icon = fs.readFileSync('dist/icon.png')
 const ico = Buffer.alloc(22); ico.writeUInt16LE(1,2); ico.writeUInt16LE(1,4); ico.writeUInt16LE(1,10); ico.writeUInt16LE(32,12)
 ico.writeUInt32LE(icon.length,14); ico.writeUInt32LE(22,18)
 fs.writeFileSync('dist/favicon.ico',Buffer.concat([ico,icon]))
-fs.writeFileSync('dist/site.webmanifest',JSON.stringify({name:'Totipu',short_name:'Totipu',start_url:'/',display:'standalone',
+fs.writeFileSync('dist/site.webmanifest',JSON.stringify({name:'TOTIPU',short_name:'TOTIPU',start_url:'/',display:'standalone',
   background_color:'#070b22',theme_color:'#0c1034',icons:[{src:'icon.png',sizes:'256x256',type:'image/png'}]}))
 // Version stamps: a new build gets new script and wasm addresses, so browsers never mix old and new files.
 const hash = file => require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0,10)
@@ -41,8 +41,8 @@ const image = new URL('og.png',base).href
 for (const [i,[lang,name,genre,description,how,loading,nojs,error]] of pages.entries()){
   const {dir,url} = routes[i]
   const prefix = dir ? '../' : './'
-  const title = 'Totipu · '+genre
-  const game = {'@context':'https://schema.org','@type':'VideoGame',name:'Totipu',url,image,
+  const title = 'TOTIPU · '+genre
+  const game = {'@context':'https://schema.org','@type':'VideoGame',name:'TOTIPU',url,image,
     description,genre,gamePlatform:'Web browser',applicationCategory:'GameApplication',
     inLanguage:lang,isAccessibleForFree:true}
   const links = routes.map(r=>'<a lang="'+r.lang+'" hreflang="'+r.lang+'" href="'+prefix+r.dir+'">'+esc(r.name)+'</a>').join(' ')
@@ -56,7 +56,7 @@ for (const [i,[lang,name,genre,description,how,loading,nojs,error]] of pages.ent
 <link rel="canonical" href="${esc(url)}">
 ${alternates}
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Totipu">
+<meta property="og:site_name" content="TOTIPU">
 <meta property="og:url" content="${esc(url)}">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
@@ -82,7 +82,7 @@ ${alternates}
 <canvas id="canvas" aria-label="${esc(title)}"></canvas>
 <div id="boot" class="drawnui-loader" data-wasm-bytes="${fs.statSync('dist/totipu.wasm').size}" role="progressbar" aria-label="${esc(loading)}">
 <picture><source media="(orientation:portrait)" srcset="${prefix}splash.png">
-<img src="${prefix}og.png" alt="Totipu" fetchpriority="high"></picture>
+<img src="${prefix}og.png" alt="TOTIPU" fetchpriority="high"></picture>
 <noscript>${esc(nojs)}</noscript>
 <div class="loading"><i></i><span data-error="${esc(error)}">${esc(loading)}</span></div></div>
 </div>

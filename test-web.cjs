@@ -36,6 +36,8 @@ server.listen(0,'localhost',async()=>{
     for (const mobile of [false,true]) {
       const device = await browser.newPage({viewport:{width:440,height:780},isMobile:mobile,hasTouch:mobile})
       await device.addInitScript(()=>{
+        window.callCount=0
+        HTMLMediaElement.prototype.play=async function(){ window.callCount++; this.onended?.() }
         localStorage.setItem('Totipu-v1.settings','en false '+new URLSearchParams(location.search).get('tips')+' false')
       })
       const renders = []
@@ -43,16 +45,42 @@ server.listen(0,'localhost',async()=>{
         await device.goto(origin+'/?tips='+tips)
         await device.waitForSelector('#boot',{state:'detached'})
         renders.push(await device.screenshot({clip:{x:90,y:740,width:260,height:30}}))
+        assert.equal(await device.evaluate(()=>window.callCount),0)
+        await device.mouse.click(47,688)
+        assert.equal(await device.evaluate(()=>window.callCount),0)
+        await device.mouse.click(399,39)
+        await device.mouse.click(220,mobile?607:632)
+        await device.mouse.click(220,692)
+        await device.mouse.click(47,688)
+        assert.equal(await device.evaluate(()=>window.callCount),2) // toggle preview and shuffle
       }
       assert.equal(renders[0].equals(renders[1]),mobile,'Keyboard prompt should only change on desktop')
       await device.close()
     }
+    const audioPage=await browser.newPage({viewport:{width:440,height:780}})
+    await audioPage.addInitScript(()=>{
+      window.clips=[]
+      const play=HTMLMediaElement.prototype.play
+      HTMLMediaElement.prototype.play=function(){
+        window.clips.push(this.src)
+        return play.call(this)
+      }
+    })
+    await audioPage.goto(origin+'/')
+    await audioPage.waitForSelector('#boot',{state:'detached'})
+    await audioPage.mouse.click(47,688)
+    await audioPage.waitForFunction(()=>window.totipuPlayer.currentTime>0)
+    const clips=await audioPage.evaluate(()=>window.clips)
+    assert.equal(clips.length,2)
+    assert.equal(clips[0],clips[1],'Only same chime at start and shuffle')
+    assert.equal(Buffer.from(clips[0].split(',')[1],'base64').length,44+2*(Math.floor(195*22.05)+Math.floor(615*22.05)))
+    await audioPage.close()
     for(const [lang,name,genre,desc] of pages){
       const code=lang.slice(0,2), dir=code==='en'?'':code+'/'
       const url=new URL(dir,process.env.TOTIPU_URL||'https://totipu.drawnui.net/').href
       assert(sitemap.includes('<loc>'+url+'</loc>'))
       const html=await (await fetch(origin+'/'+dir)).text()
-      assert(html.includes('<h1>Totipu · '+genre+'</h1>') && html.includes('<p>'+desc+'</p>'))
+      assert(html.includes('<h1>TOTIPU · '+genre+'</h1>') && html.includes('<p>'+desc+'</p>'))
       assert(html.includes('rel="canonical" href="'+url+'"'))
       assert.equal(html.match(/rel="alternate"/g).length,7)
       assert.equal(JSON.parse(html.match(/application\/ld\+json">(.*?)<\/script>/)[1]).inLanguage,lang)

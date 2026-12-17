@@ -19,6 +19,7 @@ use layout::Layout;
 mod locale;
 use locale::*;
 
+const LETTER_INTERVAL_MS: u32 = 65;
 const START_GEMS: i64 = 3;
 const LEVEL_GEMS: i64 = 2;
 const HINT_COST: i64 = 1;
@@ -55,7 +56,7 @@ struct Game {
     placed: u32,
     placed_at: f64,
     layout: Layout,
-    voice: bool,
+    sounds: bool,
     speech: f64,
     call: voice::Call,
     msg: String,
@@ -114,7 +115,7 @@ impl Game {
             placed: 0,
             placed_at: -5000.,
             layout: Layout::new(440., 780.),
-            voice: true,
+            sounds: true,
             speech: -5000.,
             call: voice::Call::Peep,
             msg: String::new(),
@@ -293,7 +294,7 @@ impl Game {
         } else {
             Curious
         };
-        if self.voice {
+        if self.sounds {
             voice::speak(self.call);
         }
         self.msg = msg.into();
@@ -316,14 +317,18 @@ impl Game {
     }
     fn start_reveal(&mut self, t: f64) {
         self.reveal_pending = false;
+        self.speech = -5000.;
         self.reveal_start = (self.motion && !self.done()).then_some(t);
+        if self.sounds && !self.done() {
+            voice::sparkle(self.letters.len());
+        }
     }
     fn reveal_age(&self, i: usize, t: f64) -> Option<f32> {
         if !self.motion || self.settings || !self.chain.is_empty() {
             return None;
         }
         self.reveal_start
-            .map(|start| (t - start) as f32 - i as f32 * 65.)
+            .map(|start| (t - start) as f32 - i as f32 * LETTER_INTERVAL_MS as f32)
     }
     fn reveal(&self, i: usize, t: f64) -> f32 {
         self.reveal_age(i, t)
@@ -398,7 +403,8 @@ impl App for Game {
                         self.letters.rotate_left(1)
                     }
                     self.start_reveal(t);
-                    self.say(self.tr("Shuffled"), t);
+                    self.msg = self.tr("Shuffled").into();
+                    self.until = t + 1250.;
                     return;
                 }
                 if near(p, (53., 401.), 34.) {
@@ -530,7 +536,7 @@ fn android_main(app: drawnui::AndroidApp) {
     }
     drawnui::set_android_app(app);
     ANDROID_SAVE.with(|path| path.replace(folder.map(|dir| dir.join("Totipu-v1.save"))));
-    drawnui::run_sized("Totipu", 440., 780., || {
+    drawnui::run_sized("TOTIPU", 440., 780., || {
         Box::new(Game::new(ANDROID_SAVE.with(|path| path.borrow().clone())))
     });
 }
@@ -551,7 +557,7 @@ fn main() {
         art::web_assets(&PathBuf::from(dir));
         return;
     }
-    drawnui::run_sized("Totipu", 440., 780., || {
+    drawnui::run_sized("TOTIPU", 440., 780., || {
         #[cfg(target_os = "emscripten")]
         return Box::new(Game::new(Some("Totipu-v1.save".into())));
         #[cfg(not(target_os = "emscripten"))]

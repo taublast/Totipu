@@ -25,9 +25,15 @@ addToLibrary({
     if (name.endsWith('.settings')) window.totipuLanguage(data.split(' ')[0])
   },
   totipu_audio: (data, len) => {
-    const url = URL.createObjectURL(new Blob([HEAPU8.slice(data, data + len)], {type:'audio/wav'}))
-    const audio = new Audio(url)
-    audio.onended = audio.onerror = () => URL.revokeObjectURL(url)
-    audio.play().catch(audio.onerror)
+    // One player prevents trailing speech from overlapping letter reveals.
+    const audio = window.totipuPlayer || (window.totipuPlayer = new Audio())
+    audio.pause()
+    let binary = ''
+    for (let i=0; i<len; i+=8192) {
+      binary += String.fromCharCode(...HEAPU8.subarray(data+i, data+Math.min(len,i+8192)))
+    }
+    audio.src = 'data:audio/wav;base64,' + btoa(binary)
+    // First load may be silent until browser allows playback after user input.
+    audio.play().catch(()=>{})
   }
 })

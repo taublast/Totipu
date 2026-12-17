@@ -1,14 +1,14 @@
 ![Totipu with glowing letters under northern lights](assets/banner.png)
 
-# Totipu
+# TOTIPU
 
 Connect letters to fill crossword grids with Totipu, your fluffy puzzle companion. Play 30 levels per language in English, French, Spanish, Portuguese, Serbian (Latin) and Russian.
 
 Built with Rust and DrawnUI 1.8.7 for Android, Windows and browsers. Run `Totipu.exe` for offline play or build from source using instructions below.
 
-## Meet Totipu
+## Meet TOTIPU
 
-Tap fluffy Totipu beside prompt to check hint price for free. He chirps when you find words and calls out “To-ti-pu!” when you finish levels. Toggle Totipu voice in settings independently of animations. Existing Starspell saves and preferences copy over automatically when corresponding Totipu file is missing.
+Tap fluffy Totipu beside prompt to check hint price for free. He chirps when you find words and calls out “To-ti-pu!” when you finish levels. Sounds controls both character reactions and sparkling notes as letters appear at level start and after shuffling. Toggle Sounds independently of animations. Existing Starspell saves and preferences copy over automatically when corresponding Totipu file is missing.
 
 Portrait stacks puzzle and wheel. Square and wide windows place puzzle on left, wheel on right, and settings in two columns. Resize at any time. Active drags cancel on resize.
 

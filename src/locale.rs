@@ -88,7 +88,7 @@ impl Game {
         let code = items.next().unwrap_or("auto");
         self.motion = items.next() != Some("false");
         self.tips = items.next() != Some("false");
-        self.voice = items.next() != Some("false");
+        self.sounds = items.next() != Some("false");
         self.switch(LANGS.iter().position(|l| l.0 == code).unwrap_or(0));
     }
     pub fn switch(&mut self, i: usize) {
@@ -124,8 +124,8 @@ impl Game {
             7 => self.motion = !self.motion,
             8 => self.tips = !self.tips,
             9 => {
-                self.voice = !self.voice;
-                if self.voice {
+                self.sounds = !self.sounds;
+                if self.sounds {
                     voice::speak(voice::Call::Curious)
                 }
             }
@@ -139,7 +139,7 @@ impl Game {
                 p.with_extension("settings"),
                 format!(
                     "{} {} {} {}",
-                    LANGS[self.choice].0, self.motion, self.tips, self.voice
+                    LANGS[self.choice].0, self.motion, self.tips, self.sounds
                 ),
             );
         }

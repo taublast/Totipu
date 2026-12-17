@@ -140,6 +140,49 @@ fn phrase(call: Call) -> Vec<u8> {
             out.copy_from_slice(&value.to_le_bytes());
         }
     }
+    wav(pcm)
+}
+
+// One offline mix keeps overlapping glass tones in time with wheel animation.
+#[cfg(any(windows, test, target_os = "emscripten", target_os = "android"))]
+fn shimmer(count: usize) -> Vec<u8> {
+    const RATE: usize = 22050;
+    let samples = |ms: usize| ms * RATE / 1000;
+    let offset = |i: usize| samples(i * crate::LETTER_INTERVAL_MS as usize);
+    let mut mix = vec![0f32; offset(count.saturating_sub(1)) + samples(615)];
+    // Major pentatonic, with a brighter octave answering the last bell.
+    let pitches = [587.33, 739.99, 880., 1108.73, 1318.51, 1479.98, 1760.];
+    for i in 0..count {
+        let freq = pitches[i % pitches.len()];
+        for (n, sample) in mix[offset(i)..].iter_mut().enumerate() {
+            let t = n as f32 / RATE as f32;
+            let phase = TAU * freq * t;
+            let attack = 1. - (-t * 520.).exp();
+            let body = (phase.sin() + 0.30 * (phase * 1.006).sin()) * (-t * 8.8).exp();
+            let glass =
+                (0.36 * (2.01 * phase).sin() + 0.14 * (3.97 * phase).sin()) * (-t * 20.).exp();
+            *sample += attack * (body + glass) * (1. - 0.055 * i as f32);
+        }
+    }
+    let last = offset(count.saturating_sub(1));
+    for (delay, frequency) in [(38, 2349.32), (92, 2959.96), (154, 3520.)] {
+        for (n, sample) in mix[last + samples(delay)..].iter_mut().enumerate() {
+            let t = n as f32 / RATE as f32;
+            *sample +=
+                0.23 * (1. - (-t * 235.).exp()) * (-t * 10.).exp() * (TAU * frequency * t).sin();
+        }
+    }
+    let len = mix.len();
+    let mut pcm = Vec::with_capacity(2 * len);
+    for (n, v) in mix.into_iter().enumerate() {
+        let fade = ((len - 1 - n) as f32 / samples(55) as f32).min(1.);
+        pcm.extend_from_slice(&((v * fade * 3400.) as i16).to_le_bytes());
+    }
+    wav(pcm)
+}
+
+#[cfg(any(windows, test, target_os = "emscripten", target_os = "android"))]
+fn wav(pcm: Vec<u8>) -> Vec<u8> {
     let n = pcm.len() as u32;
     let mut wav = b"RIFF".to_vec();
     wav.extend((36 + n).to_le_bytes());
@@ -154,15 +197,26 @@ fn phrase(call: Call) -> Vec<u8> {
 }
 #[cfg(all(any(windows, target_os = "android"), not(test)))]
 pub fn speak(kind: Call) {
+    play(false, move || phrase(kind));
+}
+#[cfg(all(any(windows, target_os = "android"), not(test)))]
+pub fn sparkle(count: usize) {
+    play(true, move || shimmer(count));
+}
+#[cfg(all(any(windows, target_os = "android"), not(test)))]
+fn play(is_chime: bool, render: impl FnOnce() -> Vec<u8> + Send + 'static) {
+    // New reveals interrupt speech. Ignore repeated voice requests until current call ends.
     use std::sync::atomic::{AtomicBool, Ordering};
-    static BUSY: AtomicBool = AtomicBool::new(false);
-    if BUSY.swap(true, Ordering::Relaxed) {
+    static VOICE: AtomicBool = AtomicBool::new(false);
+    if !is_chime && VOICE.swap(true, Ordering::Relaxed) {
         return;
     }
+    #[cfg(target_os = "android")]
+    let generation = PLAYBACK.fetch_add(1, Ordering::Relaxed) + 1;
     std::thread::spawn(move || {
-        let wav = phrase(kind);
+        let wav = render();
         #[cfg(target_os = "android")]
-        play_android(&wav[44..]);
+        play_android(&wav[44..], generation);
         #[cfg(windows)]
         #[link(name = "winmm")]
         unsafe extern "system" {
@@ -173,7 +227,9 @@ pub fn speak(kind: Call) {
         unsafe {
             PlaySoundW(wav.as_ptr(), 0, 0x0004 | 0x0002);
         }
-        BUSY.store(false, Ordering::Relaxed);
+        if !is_chime {
+            VOICE.store(false, Ordering::Relaxed);
+        }
     });
 }
 #[cfg(any(
@@ -181,13 +237,25 @@ pub fn speak(kind: Call) {
     test
 ))]
 pub fn speak(_: Call) {}
+#[cfg(any(
+    not(any(windows, target_os = "android", target_os = "emscripten")),
+    test
+))]
+pub fn sparkle(_: usize) {}
+#[cfg(all(target_os = "emscripten", not(test)))]
+pub fn sparkle(count: usize) {
+    let wav = shimmer(count);
+    unsafe { crate::browser::totipu_audio(wav.as_ptr(), wav.len()) }
+}
 #[cfg(all(target_os = "emscripten", not(test)))]
 pub fn speak(kind: Call) {
     let wav = phrase(kind);
     unsafe { crate::browser::totipu_audio(wav.as_ptr(), wav.len()) }
 }
 #[cfg(all(target_os = "android", not(test)))]
-fn play_android(pcm: &[u8]) {
+static PLAYBACK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+#[cfg(all(target_os = "android", not(test)))]
+fn play_android(pcm: &[u8], generation: usize) {
     use ndk::audio::{AudioFormat, AudioStreamBuilder};
     let Ok(builder) = AudioStreamBuilder::new() else {
         return;
@@ -204,10 +272,24 @@ fn play_android(pcm: &[u8]) {
         return;
     }
     // One mono frame per two bytes. Append silence to drain queued samples before close.
-    let frames = (pcm.len() / 2) as i32;
+
     let silence = [0i16; 4410];
     unsafe {
-        let _ = stream.write(pcm.as_ptr().cast(), frames, 1_000_000_000);
+        for chunk in pcm.chunks(882) {
+            if PLAYBACK.load(std::sync::atomic::Ordering::Relaxed) != generation {
+                return;
+            }
+            if stream
+                .write(
+                    chunk.as_ptr().cast(),
+                    (chunk.len() / 2) as i32,
+                    1_000_000_000,
+                )
+                .is_err()
+            {
+                return;
+            }
+        }
         let _ = stream.write(silence.as_ptr().cast(), silence.len() as i32, 500_000_000);
     }
 }
@@ -257,5 +339,32 @@ fn speech_buffers() {
                 + 1403
         );
         assert_eq!(&w[8..12], b"WAVE");
+    }
+}
+
+#[test]
+fn sparkle_buffers() {
+    for count in 3..=7 {
+        let w = shimmer(count);
+        let peak = w[44..]
+            .chunks_exact(2)
+            .map(|s| i16::from_le_bytes([s[0], s[1]]).unsigned_abs())
+            .max()
+            .unwrap();
+        assert!((4000..16000).contains(&peak));
+        assert_eq!(&w[w.len() - 2..], &[0, 0]);
+        assert_eq!(
+            w.len(),
+            44 + 2
+                * ((count - 1) * crate::LETTER_INTERVAL_MS as usize * 22050 / 1000
+                    + 615 * 22050 / 1000)
+        );
+        if let Some(folder) = std::env::var_os("TOTIPU_PREVIEW") {
+            std::fs::write(
+                std::path::PathBuf::from(folder).join(format!("Sparkle-{count}.wav")),
+                w,
+            )
+            .unwrap();
+        }
     }
 }

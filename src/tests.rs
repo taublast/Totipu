@@ -148,7 +148,7 @@ fn settings_and_progress() {
     g.hint(5.);
     let mut r = Game::new(Some(path.clone()));
     assert_eq!(r.choice, 5);
-    assert!(!r.motion && !r.tips && !r.voice);
+    assert!(!r.motion && !r.tips && !r.sounds);
     assert_eq!(r.hints, g.hints);
     assert_ne!(r.hints, 0);
     r.switch(1);
@@ -578,12 +578,15 @@ fn reveal_on_start_and_shuffle() {
     let mut g = Game::new(None);
     g.switch(1);
     assert!(g.reveal_pending);
+    g.speech = 90.;
     g.start_reveal(100.);
+    assert_eq!(g.call.mouth((100. - g.speech) as f32), 0.);
     assert!(g.reveal(0, 140.) > 0.);
     assert_eq!(g.reveal(1, 140.), 0.);
     assert_eq!(g.reveal(3, 600.), 1.);
     g.pointer(P::Down, 47., 688., 700.);
     assert_eq!(g.reveal(3, 760.), 0.);
+    assert_eq!(g.call.mouth((760. - g.speech) as f32), 0.);
     let (x, y) = g.pos(3);
     g.pointer(P::Down, x, y, 770.);
     assert_eq!(g.chain, vec![3]);

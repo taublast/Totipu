@@ -266,7 +266,7 @@ impl Game {
                     0 => format!("{} ({})", self.tr("System"), LANGS[self.os].1),
                     7 => self.tr("Animations").into(),
                     8 => self.tr("Keyboard tips").into(),
-                    9 => self.tr("Totipu voice").into(),
+                    9 => self.tr("Sounds").into(),
                     _ => LANGS[i].1.to_string(),
                 };
                 label(&title, 197., y, 17., WHITE);
@@ -279,7 +279,7 @@ impl Game {
                     let on = match i {
                         7 => self.motion,
                         8 => self.tips,
-                        _ => self.voice,
+                        _ => self.sounds,
                     };
                     pill(
                         c,
@@ -479,7 +479,7 @@ impl Game {
         }
         c.restore();
         l.wheel.apply(c);
-        let talk = if self.motion && self.voice {
+        let talk = if self.motion && self.sounds {
             self.call.mouth((t - self.speech) as f32)
         } else {
             0.
@@ -914,6 +914,7 @@ pub fn web_assets(dir: &std::path::Path) {
     for (name, w, h) in [
         ("icon.png", 256, 256),
         ("og.png", 1200, 630),
+        ("banner.png", 1280, 640),
         ("splash.png", 800, 1100),
     ] {
         let mut surface = surfaces::raster_n32_premul((w, h)).unwrap();
@@ -930,13 +931,14 @@ pub fn web_assets(dir: &std::path::Path) {
                 fluffy(c, (400., 345.), 6.4, 0., true);
                 c.translate((-410., 442.));
             } else {
+                c.translate(((w as f32 - 1200.) / 2., (h as f32 - 630.) / 2.));
                 fluffy(c, (300., 310.), 5.8, 0., true);
             }
-            let font = Font::from_typeface(game.face.clone(), 180.);
-            let (_, b) = font.measure_str("Totipu", None);
+            let font = Font::from_typeface(game.face.clone(), 150.);
+            let (_, b) = font.measure_str("TOTIPU", None);
             for (dy, col) in [(10., 0xff261953), (0., WHITE)] {
                 c.draw_str(
-                    "Totipu",
+                    "TOTIPU",
                     (810. - b.center_x(), 280. - b.center_y() + dy),
                     &font,
                     &paint(col),

@@ -68,7 +68,6 @@ fn envelope(t: f32) -> f32 {
     smooth(t / 0.16) * smooth((1. - t) / 0.41)
 }
 
-#[cfg(any(windows, test, target_os = "emscripten", target_os = "android"))]
 fn phrase(call: Call) -> Vec<u8> {
     let mut pcm = Vec::new();
     let mut seed = 729u32;
@@ -144,7 +143,6 @@ fn phrase(call: Call) -> Vec<u8> {
 }
 
 // One offline mix keeps overlapping glass tones in time with wheel animation.
-#[cfg(any(windows, test, target_os = "emscripten", target_os = "android"))]
 fn shimmer(count: usize) -> Vec<u8> {
     const RATE: usize = 22050;
     let samples = |ms: usize| ms * RATE / 1000;
@@ -181,7 +179,6 @@ fn shimmer(count: usize) -> Vec<u8> {
     wav(pcm)
 }
 
-#[cfg(any(windows, test, target_os = "emscripten", target_os = "android"))]
 fn wav(pcm: Vec<u8>) -> Vec<u8> {
     let n = pcm.len() as u32;
     let mut wav = b"RIFF".to_vec();
@@ -195,104 +192,58 @@ fn wav(pcm: Vec<u8>) -> Vec<u8> {
     wav.extend(pcm);
     wav
 }
-#[cfg(all(any(windows, target_os = "android"), not(test)))]
-pub fn speak(kind: Call) {
-    play(false, move || phrase(kind));
-}
-#[cfg(all(any(windows, target_os = "android"), not(test)))]
-pub fn sparkle(count: usize) {
-    play(true, move || shimmer(count));
-}
-#[cfg(all(any(windows, target_os = "android"), not(test)))]
-fn play(is_chime: bool, render: impl FnOnce() -> Vec<u8> + Send + 'static) {
-    // New reveals interrupt speech. Ignore repeated voice requests until current call ends.
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static VOICE: AtomicBool = AtomicBool::new(false);
-    if !is_chime && VOICE.swap(true, Ordering::Relaxed) {
-        return;
-    }
-    #[cfg(target_os = "android")]
-    let generation = PLAYBACK.fetch_add(1, Ordering::Relaxed) + 1;
-    std::thread::spawn(move || {
-        let wav = render();
-        #[cfg(target_os = "android")]
-        play_android(&wav[44..], generation);
-        #[cfg(windows)]
-        #[link(name = "winmm")]
-        unsafe extern "system" {
-            fn PlaySoundW(ptr: *const u8, module: usize, flags: u32) -> i32;
-        }
-        #[cfg(windows)]
-        // Synchronous memory playback keeps buffer alive until Windows returns.
-        unsafe {
-            PlaySoundW(wav.as_ptr(), 0, 0x0004 | 0x0002);
-        }
-        if !is_chime {
-            VOICE.store(false, Ordering::Relaxed);
-        }
-    });
-}
-#[cfg(any(
-    not(any(windows, target_os = "android", target_os = "emscripten")),
-    test
-))]
-pub fn speak(_: Call) {}
-#[cfg(any(
-    not(any(windows, target_os = "android", target_os = "emscripten")),
-    test
-))]
-pub fn sparkle(_: usize) {}
-#[cfg(all(target_os = "emscripten", not(test)))]
-pub fn sparkle(count: usize) {
-    let wav = shimmer(count);
-    unsafe { crate::browser::totipu_audio(wav.as_ptr(), wav.len()) }
-}
-#[cfg(all(target_os = "emscripten", not(test)))]
-pub fn speak(kind: Call) {
-    let wav = phrase(kind);
-    unsafe { crate::browser::totipu_audio(wav.as_ptr(), wav.len()) }
-}
-#[cfg(all(target_os = "android", not(test)))]
-static PLAYBACK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-#[cfg(all(target_os = "android", not(test)))]
-fn play_android(pcm: &[u8], generation: usize) {
-    use ndk::audio::{AudioFormat, AudioStreamBuilder};
-    let Ok(builder) = AudioStreamBuilder::new() else {
-        return;
-    };
-    let Ok(stream) = builder
-        .channel_count(1)
-        .format(AudioFormat::PCM_I16)
-        .sample_rate(22050)
-        .open_stream()
-    else {
-        return;
-    };
-    if stream.request_start().is_err() {
-        return;
-    }
-    // One mono frame per two bytes. Append silence to drain queued samples before close.
+// Every platform plays through drawnui-audio, on one channel: a chime cuts whatever plays,
+// a voice call waits for nothing and is skipped while another voice call is still playing.
+#[cfg(not(test))]
+mod out {
+    use drawnui_audio::{Audio, Layout, Note, Sample};
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
 
-    let silence = [0i16; 4410];
-    unsafe {
-        for chunk in pcm.chunks(882) {
-            if PLAYBACK.load(std::sync::atomic::Ordering::Relaxed) != generation {
-                return;
-            }
-            if stream
-                .write(
-                    chunk.as_ptr().cast(),
-                    (chunk.len() / 2) as i32,
-                    1_000_000_000,
-                )
-                .is_err()
-            {
-                return;
-            }
+    struct Out {
+        audio: Option<Audio>,
+        voice_until: Option<Instant>,
+    }
+    static OUT: Mutex<Out> = Mutex::new(Out {
+        audio: None,
+        voice_until: None,
+    });
+
+    pub fn play(is_chime: bool, wav: &[u8]) {
+        let Ok(mut out) = OUT.lock() else { return };
+        let now = Instant::now();
+        if !is_chime && out.voice_until.is_some_and(|until| now < until) {
+            return;
         }
-        let _ = stream.write(silence.as_ptr().cast(), silence.len() as i32, 500_000_000);
+        if out.audio.is_none() {
+            out.audio = Audio::open().ok();
+        }
+        let Some(audio) = &out.audio else { return };
+        // 16-bit mono PCM after the 44-byte WAV header.
+        let frames: Vec<f32> = wav[44..]
+            .chunks_exact(2)
+            .map(|s| i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.)
+            .collect();
+        let length = Duration::from_secs_f32(frames.len() as f32 / 22050.);
+        audio.channel(0).play(
+            &Sample::from_frames(frames, Layout::Mono, 22050),
+            Note::default(),
+        );
+        out.voice_until = (!is_chime).then(|| now + length);
     }
 }
+#[cfg(not(test))]
+pub fn speak(kind: Call) {
+    out::play(false, &phrase(kind));
+}
+#[cfg(not(test))]
+pub fn sparkle(count: usize) {
+    out::play(true, &shimmer(count));
+}
+#[cfg(test)]
+pub fn speak(_: Call) {}
+#[cfg(test)]
+pub fn sparkle(_: usize) {}
 #[test]
 fn speech_buffers() {
     for (i, call) in [

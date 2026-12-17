@@ -510,8 +510,28 @@ impl App for Game {
         true
     }
 }
+/// Folder for saves and settings on each desktop and phone platform.
+#[cfg(not(any(target_os = "emscripten", target_os = "android")))]
+fn save_dir() -> Option<PathBuf> {
+    use std::env::var_os;
+    let home = || var_os("HOME").map(PathBuf::from);
+    if cfg!(windows) {
+        var_os("LOCALAPPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "ios") {
+        // Each iOS app has its own container; Documents is backed up.
+        home().map(|h| h.join("Documents"))
+    } else if cfg!(target_os = "macos") {
+        home().map(|h| h.join("Library/Application Support/Totipu"))
+    } else {
+        var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| home().map(|h| h.join(".local/share")))
+            .map(|d| d.join("Totipu"))
+    }
+}
 #[cfg(not(any(target_os = "emscripten", target_os = "android")))]
 fn save_path(dir: PathBuf) -> PathBuf {
+    let _ = fs::create_dir_all(&dir);
     let base = dir.join("Totipu-v1.save");
     let old = dir.join("Starspell-v1.save");
     for ext in [
@@ -560,16 +580,8 @@ fn main() {
     drawnui::run_sized("TOTIPU", 440., 780., || {
         #[cfg(target_os = "emscripten")]
         return Box::new(Game::new(Some("Totipu-v1.save".into())));
-        #[cfg(all(not(target_os = "emscripten"), target_os = "ios"))]
-        // iOS has no LOCALAPPDATA, so progress was never saved there. Every app has its own
-        // container; Documents is the folder iOS backs up.
-        return Box::new(Game::new(
-            std::env::var_os("HOME").map(|s| save_path(PathBuf::from(s).join("Documents"))),
-        ));
-        #[cfg(all(not(target_os = "emscripten"), not(target_os = "ios")))]
-        Box::new(Game::new(
-            std::env::var_os("LOCALAPPDATA").map(|s| save_path(PathBuf::from(s))),
-        ))
+        #[cfg(not(target_os = "emscripten"))]
+        Box::new(Game::new(save_dir().map(save_path)))
     });
 }
 

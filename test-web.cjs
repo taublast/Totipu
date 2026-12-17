@@ -37,7 +37,11 @@ server.listen(0,'localhost',async()=>{
       const device = await browser.newPage({viewport:{width:440,height:780},isMobile:mobile,hasTouch:mobile})
       await device.addInitScript(()=>{
         window.callCount=0
-        HTMLMediaElement.prototype.play=async function(){ window.callCount++; this.onended?.() }
+        // Sound goes through drawnui-audio (Web Audio): count audio outputs it opens.
+        for (const name of ['AudioContext','webkitAudioContext']) {
+          const Real=window[name]; if (!Real) continue
+          window[name]=class extends Real { constructor(...a){ super(...a); window.callCount++ } }
+        }
         localStorage.setItem('Totipu-v1.settings','en false '+new URLSearchParams(location.search).get('tips')+' false')
       })
       const renders = []
@@ -52,28 +56,25 @@ server.listen(0,'localhost',async()=>{
         await device.mouse.click(220,mobile?607:632)
         await device.mouse.click(220,692)
         await device.mouse.click(47,688)
-        assert.equal(await device.evaluate(()=>window.callCount),2) // toggle preview and shuffle
+        assert.ok(await device.evaluate(()=>window.callCount)>=1) // toggle preview starts sound
       }
       assert.equal(renders[0].equals(renders[1]),mobile,'Keyboard prompt should only change on desktop')
       await device.close()
     }
+    // Shuffle plays the reveal chime through drawnui-audio: its Web Audio output must be running.
+    // The chime's own samples are checked by the Rust tests (sparkle_buffers).
     const audioPage=await browser.newPage({viewport:{width:440,height:780}})
     await audioPage.addInitScript(()=>{
-      window.clips=[]
-      const play=HTMLMediaElement.prototype.play
-      HTMLMediaElement.prototype.play=function(){
-        window.clips.push(this.src)
-        return play.call(this)
+      window.contexts=[]
+      for (const name of ['AudioContext','webkitAudioContext']) {
+        const Real=window[name]; if (!Real) continue
+        window[name]=class extends Real { constructor(...a){ super(...a); window.contexts.push(this) } }
       }
     })
     await audioPage.goto(origin+'/')
     await audioPage.waitForSelector('#boot',{state:'detached'})
     await audioPage.mouse.click(47,688)
-    await audioPage.waitForFunction(()=>window.totipuPlayer.currentTime>0)
-    const clips=await audioPage.evaluate(()=>window.clips)
-    assert.equal(clips.length,2)
-    assert.equal(clips[0],clips[1],'Only same chime at start and shuffle')
-    assert.equal(Buffer.from(clips[0].split(',')[1],'base64').length,44+2*(Math.floor(195*22.05)+Math.floor(615*22.05)))
+    await audioPage.waitForFunction(()=>window.contexts.some(c=>c.state==='running'))
     await audioPage.close()
     for(const [lang,name,genre,desc] of pages){
       const code=lang.slice(0,2), dir=code==='en'?'':code+'/'

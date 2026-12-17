@@ -38,9 +38,9 @@ struct Game {
     motion: bool,
     tips: bool,
     mobile: bool,
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     insets: drawnui::Thickness,
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     density: f32,
     focus: usize,
     level: usize,
@@ -93,14 +93,14 @@ impl Game {
             settings: false,
             motion: true,
             tips: true,
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             insets: Default::default(),
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             density: 1.,
             #[cfg(target_os = "emscripten")]
             mobile: browser::is_mobile(),
             #[cfg(not(target_os = "emscripten"))]
-            mobile: cfg!(target_os = "android"),
+            mobile: cfg!(any(target_os = "android", target_os = "ios")),
             focus: 0,
             level: 0,
             letters: vec![],
@@ -335,12 +335,12 @@ impl Game {
     }
 }
 impl App for Game {
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     fn safe_insets(&mut self, insets: drawnui::Thickness) {
         self.insets = insets;
     }
     fn frame(&mut self, f: &mut Frame) -> bool {
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         {
             self.density = f.scale;
         }

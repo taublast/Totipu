@@ -110,9 +110,9 @@ impl Game {
             c.restore();
             return;
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let l = Layout::new(w, h);
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         let l = Layout::inset(w, h, self.insets, self.density);
         if self.layout != l && self.drag.is_some() {
             self.clear();

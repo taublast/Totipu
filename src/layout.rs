@@ -92,7 +92,7 @@ impl Layout {
         }
     }
     // Keep scenery full bleed. Shift interactive regions and their inverse hit tests together.
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", target_os = "ios", test))]
     pub fn inset(w: f32, h: f32, insets: drawnui::Thickness, scale: f32) -> Self {
         let x = insets.left * scale;
         let y = insets.top * scale;

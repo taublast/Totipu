@@ -116,6 +116,43 @@ fn save_and_reopen() {
     fs::remove_file(path).unwrap();
 }
 #[test]
+fn scenery_every_five_levels() {
+    use drawnui::skia::{EncodedImageFormat, surfaces};
+    let mut g = Game::new(None);
+    g.switch(1);
+    let mut surface = surfaces::raster_n32_premul((440, 780)).unwrap();
+    let mut backgrounds = std::collections::HashSet::new();
+    for area in 0..10 {
+        for offset in [0, 4] {
+            g.load(area * 5 + offset);
+            g.draw(surface.canvas(), 440., 780., 2000.);
+            let (key, sky) = g.cached_sky.as_ref().unwrap();
+            assert_eq!(*key, [1, 6, 2, 3, 4, 5, 0, 7, 8, 9][area]);
+            if offset == 0 {
+                assert!(
+                    backgrounds.insert(
+                        sky.encode(None, EncodedImageFormat::JPEG, 85)
+                            .unwrap()
+                            .as_bytes()
+                            .to_vec()
+                    )
+                );
+                if let Some(dir) = std::env::var_os("TOTIPU_PREVIEW") {
+                    let jpg = surface
+                        .image_snapshot()
+                        .encode(None, EncodedImageFormat::JPEG, 95)
+                        .unwrap();
+                    fs::write(
+                        PathBuf::from(dir).join(format!("area{area}.jpg")),
+                        jpg.as_bytes(),
+                    )
+                    .unwrap();
+                }
+            }
+        }
+    }
+}
+#[test]
 fn preview() {
     use drawnui::skia::{EncodedImageFormat, surfaces};
     let Some(dir) = std::env::var_os("TOTIPU_PREVIEW") else {

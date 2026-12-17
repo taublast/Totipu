@@ -4,6 +4,8 @@
 
 Connect letters to fill crossword grids with Totipu, your fluffy puzzle companion. Play 50 levels per language in English, French, Spanish, Portuguese, Serbian (Latin) and Russian.
 
+Scenery changes every five levels, from wildflower meadows and blossom groves to crystal peaks and floating islands. Turn off animations in settings to freeze water, grass and insects.
+
 Built with Rust and DrawnUI 1.8.7 for Android, Windows and browsers. Run `Totipu.exe` for offline play or build from source using instructions below.
 
 ## Meet TOTIPU

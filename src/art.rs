@@ -1,4 +1,6 @@
 use super::*;
+#[path = "scenery.rs"]
+mod scenery;
 use drawnui::skia::{
     Canvas, Color, Color4f, Font, Paint, PaintCap, PaintStyle, Rect, TileMode, gradient,
 };
@@ -120,7 +122,7 @@ impl Game {
         self.layout = l;
         c.save();
         c.scale((w / 440., l.horizon / 429.));
-        // Separate clocks at lake horizon. Upper scene never follows idle time.
+        // Upper scene never follows idle time.
         let sky_phase = 2.0_f32;
         let animate = self.motion && !self.settings;
         let time = if animate {
@@ -128,7 +130,9 @@ impl Game {
         } else {
             sky_phase
         };
-        let theme = self.level / 10;
+        // Each entry covers five consecutive levels. IDs select matching sky and ground.
+        const AREAS: [usize; 10] = [1, 6, 2, 3, 4, 5, 0, 7, 8, 9];
+        let theme = AREAS[(self.level / 5) % AREAS.len()];
         let bounds = Rect::from_wh(440., 429.);
         if c.recording_context().is_some() {
             effect(c, &self.sky, bounds, sky_phase, theme as f32);
@@ -145,21 +149,29 @@ impl Game {
             }
             c.draw_image(&self.cached_sky.as_ref().unwrap().1, (0., 0.), None);
         }
+        scenery::hills(c, theme);
         c.restore();
         c.save();
         c.translate((0., l.horizon));
         c.scale((w / 440., (h - l.horizon) / 351.));
         c.translate((0., -429.));
-        // Keep water behind crossword still when panels sit side by side.
+        // Keep scenery behind crossword still when panels sit side by side.
         let lake = Rect::from_xywh(0., 429., 440., 351.);
         if l.wide {
             c.save();
             c.clip_rect(Rect::from_xywh(0., 429., 220., 351.), None, false);
             effect(c, &self.sky, lake, sky_phase, theme as f32);
+            if matches!(theme, 1 | 5 | 6) {
+                scenery::meadow(c, theme, sky_phase);
+            }
             c.restore();
             c.clip_rect(Rect::from_xywh(220., 429., 220., 351.), None, false);
         }
         effect(c, &self.sky, lake, time, theme as f32);
+        if matches!(theme, 1 | 5 | 6) {
+            // Wide mode clips animation to wheel side, just like water.
+            scenery::meadow(c, theme, time);
+        }
         c.restore();
         // Moon stays round regardless of viewport shape.
         let moon = if l.wide {
@@ -172,16 +184,32 @@ impl Game {
         for i in 1..9 {
             disk(c, moon, radius * (1. + i as f32 / 7.), 0x08ffcd84);
         }
-        c.clip_path(
-            &drawnui::skia::Path::circle(
-                (moon.0 + radius * 0.38, moon.1 - radius * 0.32),
-                radius * 0.93,
-                None,
-            ),
-            drawnui::skia::ClipOp::Difference,
-            true,
-        );
-        disk(c, moon, radius, 0xffffebb7);
+        if theme == 9 {
+            disk(c, moon, radius * 1.28, 0xffef99cd);
+            c.save();
+            c.translate(moon);
+            c.rotate(-22., None);
+            c.draw_oval(
+                Rect::from_xywh(-radius * 2., -radius * 0.4, radius * 4., radius * 0.8),
+                paint(GOLD)
+                    .set_style(PaintStyle::Stroke)
+                    .set_stroke_width(radius * 0.14),
+            );
+            c.restore();
+        } else {
+            if !matches!(theme, 2 | 3 | 4 | 6) {
+                c.clip_path(
+                    &drawnui::skia::Path::circle(
+                        (moon.0 + radius * 0.38, moon.1 - radius * 0.32),
+                        radius * 0.93,
+                        None,
+                    ),
+                    drawnui::skia::ClipOp::Difference,
+                    true,
+                );
+            }
+            disk(c, moon, radius, if theme == 4 { WHITE } else { 0xffffebb7 });
+        }
         c.restore();
         l.board.apply(c);
         let elapsed = t - self.burst;

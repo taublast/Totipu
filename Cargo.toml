@@ -4,7 +4,10 @@ version = "1.5.2"
 edition = "2024"
 
 [dependencies]
-drawnui = "=1.8.5"
+drawnui = "=1.8.7"
 serde_json="1"
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
 sys-locale="0.3"
 [workspace]
+[profile.release]
+opt-level=2

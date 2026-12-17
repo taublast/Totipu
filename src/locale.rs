@@ -9,6 +9,7 @@ pub const LANGS: [(&str, &str); 7] = [
     ("sr", "Srpski"),
     ("ru", "Русский"),
 ];
+#[cfg(not(target_os = "emscripten"))]
 pub fn system() -> usize {
     let locale = sys_locale::get_locale().unwrap_or_default();
     LANGS
@@ -51,7 +52,7 @@ impl Game {
         for lang in 1..LANGS.len() {
             let Some(data) = self
                 .progress_for(lang)
-                .and_then(|p| fs::read_to_string(p).ok())
+                .and_then(|p| store::read_to_string(p).ok())
             else {
                 continue;
             };
@@ -81,7 +82,7 @@ impl Game {
         let prefs = self
             .save
             .as_ref()
-            .and_then(|p| fs::read_to_string(p.with_extension("settings")).ok())
+            .and_then(|p| store::read_to_string(p.with_extension("settings")).ok())
             .unwrap_or_default();
         let mut items = prefs.split_whitespace();
         let code = items.next().unwrap_or("auto");
@@ -105,7 +106,7 @@ impl Game {
         .expect("embedded translation table");
         let data = self
             .progress()
-            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|p| store::read_to_string(p).ok())
             .unwrap_or_default();
         let mut fields = data.split_whitespace();
         self.load(fields.next().and_then(|s| s.parse().ok()).unwrap_or(0));
@@ -134,7 +135,7 @@ impl Game {
             }
         }
         if let Some(p) = &self.save {
-            let _ = fs::write(
+            let _ = store::write(
                 p.with_extension("settings"),
                 format!(
                     "{} {} {} {}",

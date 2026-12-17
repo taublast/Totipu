@@ -1,5 +1,5 @@
 // Synthesize short nonsense syllables with pitched harmonics and vowel formants.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "emscripten"))]
 pub fn phrase(kind: usize) -> Vec<u8> {
     let notes = &[
         [(392., 500., 940.), (466., 350., 2350.), (440., 335., 860.)],
@@ -57,8 +57,13 @@ pub fn speak(kind: usize) {
         BUSY.store(false, Ordering::Relaxed);
     });
 }
-#[cfg(any(not(windows), test))]
+#[cfg(any(all(not(windows), not(target_os = "emscripten")), test))]
 pub fn speak(_: usize) {}
+#[cfg(all(target_os = "emscripten", not(test)))]
+pub fn speak(kind: usize) {
+    let wav = phrase(kind);
+    unsafe { crate::browser::totipu_audio(wav.as_ptr(), wav.len()) }
+}
 #[test]
 fn speech_buffers() {
     for i in 0..3 {

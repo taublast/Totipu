@@ -1,0 +1,78 @@
+const {chromium}=require('playwright')
+const http=require('node:http'), fs=require('node:fs'), assert=require('node:assert/strict')
+const pages=require('./web/pages.json')
+const server=http.createServer((req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname
+  const file='dist'+path+(path.endsWith('/')?'index.html':'')
+  if(!fs.existsSync(file)){res.writeHead(404);res.end();return}
+  res.setHeader('Content-Type',({wasm:'application/wasm',js:'text/javascript',css:'text/css',png:'image/png'})[file.split('.').pop()]||'text/html; charset=utf-8')
+  fs.createReadStream(file).pipe(res)
+})
+server.listen(0,'127.0.0.1',async()=>{
+  let browser
+  try{
+    browser=await chromium.launch({channel:'chrome',headless:true})
+    const page=await browser.newPage({viewport:{width:440,height:780}})
+    const errors=[]
+    page.on('pageerror',e=>{console.error(e);errors.push(e)})
+    page.on('console',msg=>{if(msg.type()==='error')console.log(msg.text().slice(0,200))})
+    const sitemap=fs.readFileSync('dist/sitemap.xml','utf8')
+    const origin='http://127.0.0.1:'+server.address().port
+    for(const [width,height] of [[390,844],[1280,720]]){
+      const preview=await browser.newPage({viewport:{width,height}})
+      let release
+      const held = new Promise(resolve=>{release=resolve})
+      await preview.route('**/*.wasm',async route=>{await held; await route.continue()})
+      await preview.goto(origin+'/',{waitUntil:'domcontentloaded'})
+      await preview.locator('#boot img').evaluate(img=>img.decode())
+      assert(await preview.locator('#boot').isVisible())
+      if(process.env.TOTIPU_SCREENSHOTS)await preview.screenshot({path:process.env.TOTIPU_SCREENSHOTS+'/boot'+width+'.png'})
+      release()
+      await preview.waitForSelector('#boot.done',{state:'attached',timeout:15000})
+      assert(await preview.evaluate(()=>window.duiStats.frames>0))
+      await preview.close()
+    }
+    for(const [lang,name,genre,desc] of pages){
+      const code=lang.slice(0,2), dir=code==='en'?'':code+'/'
+      const url=new URL(dir,process.env.TOTIPU_URL||'https://totipu.drawnui.net/').href
+      assert(sitemap.includes('<loc>'+url+'</loc>'))
+      const html=await (await fetch(origin+'/'+dir)).text()
+      assert(html.includes('<h1>Totipu · '+genre+'</h1>') && html.includes('<p>'+desc+'</p>'))
+      assert(html.includes('rel="canonical" href="'+url+'"'))
+      assert.equal(html.match(/rel="alternate"/g).length,7)
+      assert.equal(JSON.parse(html.match(/application\/ld\+json">(.*?)<\/script>/)[1]).inLanguage,lang)
+      await page.goto(origin+'/'+dir)
+      await page.waitForSelector('#boot',{state:'detached',timeout:15000})
+      await page.waitForTimeout(850)
+      if(process.env.TOTIPU_SCREENSHOTS)await page.screenshot({path:process.env.TOTIPU_SCREENSHOTS+'/'+code+'.png'})
+      const key='Totipu-v1'+(dir?'.'+code:'')+'.save'
+      const save=()=>page.evaluate(k=>localStorage.getItem(k),key)
+      await page.mouse.click(393,689)
+      await page.waitForTimeout(300)
+      const first=await save()
+      console.log(lang,first)
+      assert(first && first.split(' ')[3]==='-1')
+      if(!dir){
+        await page.mouse.move(220,685)
+        await page.mouse.down()
+        for (const [x,y] of [[324,581],[220,477],[116,581]]) await page.mouse.move(x,y,{steps:4})
+        await page.mouse.up()
+        await page.waitForTimeout(300)
+        assert(Number((await save()).split(' ')[1]) & 1,'STAR should be placed')
+        await page.reload()
+        await page.waitForSelector('#boot',{state:'detached'})
+        await page.mouse.click(393,689)
+        await page.waitForTimeout(300)
+        assert.equal((await save()).split(' ')[3],'-2')
+      }
+      await page.evaluate(()=>localStorage.clear())
+    }
+    await page.mouse.click(399,39)
+    await page.mouse.click(220,305)
+    await page.waitForURL(origin+'/fr/',{timeout:5000})
+    await page.waitForSelector('#boot',{state:'detached'})
+    assert.equal(await page.locator('html').getAttribute('lang'),'fr')
+    assert.deepEqual(errors,[])
+  }catch(e){console.error(e);process.exitCode=1}
+  finally{await browser?.close();server.close()}
+})

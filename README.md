@@ -1,6 +1,6 @@
 # Totipu
 
-Offline word puzzles for Windows. Run Totipu.exe or build from source with Rust and DrawnUI 1.8.5.
+Word puzzles for Windows and browsers. Run Totipu.exe or build from source with Rust and DrawnUI 1.8.7.
 
 ## Totipu
 
@@ -27,6 +27,14 @@ Run from folder containing Cargo.toml with Rust MSVC toolchain and Visual Studio
 
 Puzzle data lives in src/puzzles.txt for English and src/<code>.txt for other languages. Each row starts with wheel letters followed by words with three digits after each colon. Digits represent zero-based column, row and direction (1 across, 0 down) within 7 × 7 grid.
 
+
+## Browser build and SEO
+
+Install Node.js, PowerShell, Emscripten SDK and Rust target via `rustup target add wasm32-unknown-emscripten`. Activate emsdk before running `./build.ps1`. Serve contents of `dist/` over HTTPS with directory indexes and application/wasm MIME type. Use Chrome and Playwright for optional checks via `node test-web.cjs`.
+
+Default public URL is https://totipu.drawnui.net/. Set TOTIPU_URL before building to change it. English lives at root, with /es/, /fr/, /pt/, /sr/ (Latin) and /ru/ for translations. Localized HTML, canonical links, language alternates, structured data, social cards, robots.txt and sitemap.xml come from package.cjs and web/pages.json. Desktop renderer generates icon and share artwork without loading player saves.
+
+Opening any language URL selects that language. Choosing System in settings opens corresponding browser language, falling back to English. Progress and preferences use browser local storage for this origin. When storage is blocked, progress lasts only during current game session.
 
 ## Visuals in version 1.5.2
 

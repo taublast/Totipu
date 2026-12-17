@@ -1,8 +1,18 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
+#[cfg(target_os = "emscripten")]
+use browser::system;
 use drawnui::skia::{Data, FontMgr, RuntimeEffect, Typeface};
 use drawnui::{App, Frame, KeyKind, Modifiers, PointerKind as P};
-use std::{fs, path::PathBuf};
+#[cfg(not(target_os = "emscripten"))]
+use std::fs;
+use std::path::PathBuf;
 mod art;
+#[cfg(target_os = "emscripten")]
+mod browser;
+#[cfg(target_os = "emscripten")]
+use browser as store;
+#[cfg(not(target_os = "emscripten"))]
+use std::fs as store;
 mod layout;
 mod voice;
 use layout::Layout;
@@ -145,7 +155,7 @@ impl Game {
     }
     fn persist(&self) {
         if let Some(p) = self.progress() {
-            let _ = fs::write(
+            let _ = store::write(
                 p,
                 format!(
                     "{} {} {} {}",
@@ -448,6 +458,7 @@ impl App for Game {
         true
     }
 }
+#[cfg(not(target_os = "emscripten"))]
 fn save_path(dir: PathBuf) -> PathBuf {
     let base = dir.join("Totipu-v1.save");
     let old = dir.join("Starspell-v1.save");
@@ -470,7 +481,15 @@ fn main() {
         include_str!("../fonts/lobster-OFL.txt"),
         include_str!("../fonts/nunito-OFL.txt"),
     ));
+    #[cfg(not(target_os = "emscripten"))]
+    if let Some(dir) = std::env::var_os("TOTIPU_ART_DIR") {
+        art::web_assets(&PathBuf::from(dir));
+        return;
+    }
     drawnui::run_sized("Totipu", 440., 780., || {
+        #[cfg(target_os = "emscripten")]
+        return Box::new(Game::new(Some("Totipu-v1.save".into())));
+        #[cfg(not(target_os = "emscripten"))]
         Box::new(Game::new(
             std::env::var_os("LOCALAPPDATA").map(|s| save_path(PathBuf::from(s))),
         ))

@@ -904,3 +904,59 @@ fn shimmer(c: &Canvas, p: Pt, i: usize, ms: f32) {
         }
     }
 }
+
+#[cfg(not(target_os = "emscripten"))]
+pub fn web_assets(dir: &std::path::Path) {
+    use drawnui::skia::{EncodedImageFormat, surfaces};
+    let game = Game::new(None);
+    for (name, w, h) in [
+        ("icon.png", 256, 256),
+        ("og.png", 1200, 630),
+        ("splash.png", 800, 1100),
+    ] {
+        let mut surface = surfaces::raster_n32_premul((w, h)).unwrap();
+        let c = surface.canvas();
+        c.clear(Color::from(NIGHT));
+        if w == 256 {
+            fluffy(c, (128., 124.), 3.5, 0., true);
+        } else {
+            c.save();
+            c.scale((w as f32 / 440., h as f32 / 429.));
+            effect(c, &game.sky, Rect::from_wh(440., 429.), 2., 0.);
+            c.restore();
+            if h > w {
+                fluffy(c, (400., 345.), 6.4, 0., true);
+                c.translate((-410., 442.));
+            } else {
+                fluffy(c, (300., 310.), 5.8, 0., true);
+            }
+            let font = Font::from_typeface(game.face.clone(), 180.);
+            let (_, b) = font.measure_str("Totipu", None);
+            for (dy, col) in [(10., 0xff261953), (0., WHITE)] {
+                c.draw_str(
+                    "Totipu",
+                    (810. - b.center_x(), 280. - b.center_y() + dy),
+                    &font,
+                    &paint(col),
+                );
+            }
+            for (i, ch) in ["T", "O", "T", "I", "P", "U"].iter().enumerate() {
+                let x = 615. + 78. * i as f32;
+                jewel(c, x, 423., 66., 14., true, false);
+                let f = Font::from_typeface(game.face.clone(), 40.);
+                let (_, b) = f.measure_str(ch, None);
+                c.draw_str(
+                    ch,
+                    (x - b.center_x(), 423. - b.center_y()),
+                    &f,
+                    &paint(WHITE),
+                );
+            }
+        }
+        let png = surface
+            .image_snapshot()
+            .encode(None, EncodedImageFormat::PNG, 100)
+            .unwrap();
+        fs::write(dir.join(name), png.as_bytes()).unwrap();
+    }
+}

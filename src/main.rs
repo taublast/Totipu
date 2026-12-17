@@ -35,8 +35,8 @@ struct Game {
     hints: u64,
     chain: Vec<usize>,
     drag: Option<Pt>,
-    // Last complete selection protects against crossing another node en route to grid.
-    candidate: Option<(Vec<usize>, f64)>,
+    reveal_pending: bool,
+    reveal_start: Option<f64>,
     placed: u32,
     placed_at: f64,
     layout: Layout,
@@ -85,7 +85,8 @@ impl Game {
             hints: 0,
             chain: vec![],
             drag: None,
-            candidate: None,
+            reveal_pending: true,
+            reveal_start: None,
             placed: 0,
             placed_at: -5000.,
             layout: Layout::new(440., 780.),
@@ -107,6 +108,8 @@ impl Game {
         g
     }
     fn load(&mut self, index: usize) {
+        self.reveal_pending = true;
+        self.reveal_start = None;
         self.level = index % self.levels().lines().count();
         let mut fields = self
             .levels()
@@ -154,7 +157,6 @@ impl Game {
     fn clear(&mut self) {
         self.chain.clear();
         self.drag = None;
-        self.candidate = None;
     }
     fn done(&self) -> bool {
         self.found.count_ones() as usize == self.words.len()
@@ -188,7 +190,7 @@ impl Game {
         }
         self.found != before
     }
-    fn preview(&self) -> Option<usize> {
+    fn matching_word(&self) -> Option<usize> {
         if self.chain.is_empty() {
             return None;
         }
@@ -275,6 +277,18 @@ impl Game {
             self.say(self.tr("Try another word"), t)
         }
     }
+    fn start_reveal(&mut self, t: f64) {
+        self.reveal_pending = false;
+        self.reveal_start = (self.motion && !self.done()).then_some(t);
+    }
+    fn reveal(&self, i: usize, t: f64) -> f32 {
+        if !self.motion || self.settings || !self.chain.is_empty() {
+            return 1.;
+        }
+        self.reveal_start.map_or(1., |start| {
+            ((t - start - i as f64 * 48.) / 260.).clamp(0., 1.) as f32
+        })
+    }
     fn next(&mut self) {
         self.load(self.level + 1);
         self.persist()
@@ -284,6 +298,9 @@ impl App for Game {
     fn frame(&mut self, f: &mut Frame) -> bool {
         if std::mem::take(&mut self.pending) {
             self.submit(f.time_ms)
+        }
+        if self.reveal_pending && !self.settings {
+            self.start_reveal(f.time_ms);
         }
         self.draw(f.surface.canvas(), f.width, f.height, f.time_ms);
         // Continuous redraw drives lake and wheel only.
@@ -295,6 +312,8 @@ impl App for Game {
         let p = l.wheel.local(screen);
         match k {
             P::Down => {
+                self.reveal_start = None;
+                self.reveal_pending = false;
                 if self.settings {
                     let q = l.menu.local(screen);
                     let hit =
@@ -328,6 +347,7 @@ impl App for Game {
                     if self.letters == before {
                         self.letters.rotate_left(1)
                     }
+                    self.start_reveal(t);
                     self.say(self.tr("Shuffled"), t);
                     return;
                 }
@@ -353,22 +373,12 @@ impl App for Game {
             }
             P::Move | P::Up if self.drag.is_some() => {
                 let (x, y) = self.drag.unwrap();
-                // A quick drag away from wheel can pass over unused letters.
-                // Only restore last match on exit, never on ordinary wheel release.
-                if self.preview().is_some() {
-                    self.candidate = Some((self.chain.clone(), t));
-                }
-                let steps = ((x - p.0).hypot(y - p.1) / 10.).ceil().clamp(1., 100.) as usize;
-                for i in 1..=steps {
-                    let u = i as f32 / steps as f32;
-                    self.pick((x + (p.0 - x) * u, y + (p.1 - y) * u))
-                }
-                let towards_grid = if l.wide { p.0 < 67. } else { p.1 < 428. };
-                if towards_grid && self.preview().is_none() {
-                    if let Some((valid, when)) = &self.candidate {
-                        if t - *when < 220. {
-                            self.chain.clone_from(valid);
-                        }
+                // Never adjust selection based on whether a word is valid.
+                if near(p, (220., 581.), 145.) {
+                    let steps = ((x - p.0).hypot(y - p.1) / 10.).ceil().clamp(1., 100.) as usize;
+                    for i in 1..=steps {
+                        let u = i as f32 / steps as f32;
+                        self.pick((x + (p.0 - x) * u, y + (p.1 - y) * u))
                     }
                 }
                 self.drag = Some(p);
@@ -386,6 +396,10 @@ impl App for Game {
     fn key(&mut self, k: KeyKind, key: &str, text: &str, _: Modifiers, repeat: bool) -> bool {
         if repeat || self.drag.is_some() {
             return false;
+        }
+        if !self.settings && matches!(k, KeyKind::Char | KeyKind::Down) {
+            self.reveal_start = None;
+            self.reveal_pending = false;
         }
         if matches!(k, KeyKind::Char) && !self.settings && !self.done() {
             for ch in text.chars().flat_map(char::to_uppercase) {

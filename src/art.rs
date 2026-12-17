@@ -339,7 +339,7 @@ impl Game {
         c.restore();
         c.restore();
         l.board.apply(c);
-        let target = self.preview();
+
         let age = (t - self.placed_at) as f32;
         let happy = self.placed != 0 && (0.0..1000.).contains(&age);
         let n = self.words.len() as f32;
@@ -352,9 +352,7 @@ impl Game {
                 25.,
                 5.,
                 3.,
-                if target == Some(i) {
-                    MINT
-                } else if self.found & (1 << i) != 0 {
+                if self.found & (1 << i) != 0 {
                     GOLD
                 } else {
                     0x91becff4
@@ -376,13 +374,18 @@ impl Game {
             )
         };
         let hovered = self.drag.map(|p| l.board.local(l.wheel.screen(p)));
-        let mut over_target = false;
-        if let Some(i) = target {
-            let path = &self.words[i].cells;
-            over_target = hovered.is_some_and(|p| {
-                path.iter()
-                    .any(|&cell| near(p, cell_center(cell), a * 0.78))
-            });
+        // Only touching a matching slot can reveal that the selection fits.
+        let target = hovered.and_then(|p| {
+            self.matching_word().filter(|&i| {
+                self.words[i].cells.iter().any(|&cell| {
+                    let q = cell_center(cell);
+                    (p.0 - q.0).abs() <= a * 0.5 && (p.1 - q.1).abs() <= a * 0.5
+                })
+            })
+        });
+        let over_target = target.is_some();
+        let outside = self.drag.is_some_and(|p| !near(p, (220., 581.), 145.));
+        if outside {
             // Draw beneath grid and prompt. The wheel redraws its own clipped segment
             // above the orbit shader, so the two halves meet across both layouts.
             if let Some(p) = self.drag {
@@ -399,15 +402,14 @@ impl Game {
                 trail(c, self.pos(*self.chain.last().unwrap()), p, over_target);
                 c.restore();
             }
+        }
+        if let Some(i) = target {
+            let path = &self.words[i].cells;
             let start = cell_center(path[0]);
             let end = cell_center(*path.last().unwrap());
             let width = (end.0 - start.0).abs() + a;
             let height = (end.1 - start.1).abs() + a;
-            for (pad, col) in [
-                (13., 0x4429ffef),
-                (6., 0x9932eadf),
-                (1., if over_target { GOLD } else { MINT }),
-            ] {
+            for (pad, col) in [(13., 0x4429ffef), (6., 0x9932eadf), (1., GOLD)] {
                 pill(
                     c,
                     (start.0 + end.0) * 0.5,
@@ -427,7 +429,7 @@ impl Game {
             }
             seen |= bit;
             let (x, y) = cell_center(cell);
-            let ghost = target.is_some_and(|i| self.words[i].cells.contains(&cell));
+            let highlighted = target.is_some_and(|i| self.words[i].cells.contains(&cell));
             let landing = if happy && animate {
                 self.words
                     .iter()
@@ -449,33 +451,19 @@ impl Game {
                 c.scale((scale, scale));
                 c.translate((-x, -y));
             }
-            if ghost && !found {
+            if highlighted && !found && !hint {
                 pill(c, x, y, a - 5., a - 5., a * 0.19, 0xff117e94);
-                pill(
-                    c,
-                    x,
-                    y - 1.,
-                    a - 6.,
-                    a - 7.,
-                    a * 0.18,
-                    if over_target { 0xffffefbc } else { 0xffadfff2 },
-                );
+                pill(c, x, y - 1., a - 6., a - 7., a * 0.18, 0xffffefbc);
             } else {
                 jewel(c, x, y, a - 5., a * 0.21, found, hint);
             }
-            if found || hint || ghost {
+            if found || hint {
                 label(
                     &ch.to_string(),
                     x,
                     y - 1.,
                     a * 0.56,
-                    if found {
-                        WHITE
-                    } else if ghost {
-                        0xff075467
-                    } else {
-                        NIGHT
-                    },
+                    if found { WHITE } else { NIGHT },
                 )
             }
             c.restore();
@@ -546,13 +534,7 @@ impl Game {
                 401.,
                 294.,
                 40.,
-                if word.is_empty() {
-                    0xdd121536
-                } else if target.is_some() {
-                    0xff036a76
-                } else {
-                    PINK
-                },
+                if word.is_empty() { 0xdd121536 } else { PINK },
                 msg,
                 if word.is_empty() { 17. } else { 23. },
             );
@@ -592,7 +574,7 @@ impl Game {
             star(c, 220., 581., 14., WHITE);
             for (j, &i) in self.chain.iter().enumerate() {
                 let next = self.chain.get(j + 1);
-                if next.is_none() && target.is_some() {
+                if next.is_none() && outside {
                     if let Some(p) = self.drag {
                         c.save();
                         c.clip_rect(Rect::from_xywh(52., 429., 336., 320.), None, false);
@@ -611,6 +593,17 @@ impl Game {
             for (i, ch) in self.letters.iter().enumerate() {
                 let p = self.pos(i);
                 let active = self.chain.contains(&i);
+                let u = self.reveal(i, t);
+                if u == 0. {
+                    continue;
+                }
+                c.save();
+                if u < 1. {
+                    let scale = 1. + 2.5 * (u - 1.).powi(3) + 1.5 * (u - 1.).powi(2);
+                    c.translate((p.0, p.1 + 12. * (1. - u).powi(2)));
+                    c.scale((scale, scale));
+                    c.translate((-p.0, -p.1));
+                }
                 jewel(c, p.0, p.1, 66., 33., active, false);
                 label(
                     &ch.to_string(),
@@ -618,7 +611,8 @@ impl Game {
                     p.1 - 1.,
                     34.,
                     if active { WHITE } else { NIGHT },
-                )
+                );
+                c.restore();
             }
             for (x, name, icon) in [(47., self.tr("Shuffle"), "↻"), (393., self.tr("Hint"), "?")]
             {

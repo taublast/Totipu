@@ -496,11 +496,12 @@ fn drag_preview_and_placement() {
                 200. + j as f64 * 50.,
             );
         }
-        assert_eq!(g.preview(), Some(0));
+        assert_eq!(g.matching_word(), Some(0));
         assert_eq!(g.found, 0);
+        render(&mut g, 410., "spelling");
         let (x, y) = l.board.screen((220., 234.));
         g.pointer(P::Move, x, y, 450.);
-        assert_eq!(g.preview(), Some(0));
+        assert_eq!(g.matching_word(), Some(0));
         assert_eq!(g.found, 0);
         render(&mut g, 465., "hover");
         if w == 440
@@ -523,7 +524,11 @@ fn drag_preview_and_placement() {
             let mut demo = Game::new(None);
             demo.switch(1);
             let mut from = demo.pos(2);
-            demo.pointer(P::Down, from.0, from.1, 500.);
+            demo.start_reveal(500.);
+            for i in 0..16 {
+                draw_frame(&mut demo, i);
+            }
+            demo.pointer(P::Down, from.0, from.1, 1300.);
             for n in 0usize..56 {
                 let (to, part) = match n {
                     0..=5 => (demo.pos(1), n as f32 / 5.),
@@ -540,25 +545,84 @@ fn drag_preview_and_placement() {
                     if n == 33 { P::Up } else { P::Move },
                     q.0,
                     q.1,
-                    500. + n as f64 * 50.,
+                    1300. + n as f64 * 50.,
                 );
                 if part == 1. {
                     from = to;
                 }
-                draw_frame(&mut demo, n);
+                draw_frame(&mut demo, n + 16);
+                if n == 55 {
+                    demo.pointer(P::Down, 47., 688., 4100.);
+                    for i in 72..96 {
+                        draw_frame(&mut demo, i);
+                    }
+                }
             }
         }
         g.pointer(P::Up, x, y, 500.);
         assert_eq!(g.found, 1);
         assert_eq!(g.placed, 1);
-        assert_eq!(g.preview(), None);
+        assert_eq!(g.matching_word(), None);
         render(&mut g, 690., "cheer");
         g.key(KeyKind::Char, "", "star", Modifiers::default(), false);
-        assert_eq!(g.preview(), None);
+        assert_eq!(g.matching_word(), None);
         g.clear();
         g.key(KeyKind::Char, "", "rat", Modifiers::default(), false);
-        assert!(g.preview().is_some());
+        assert!(g.matching_word().is_some());
         g.key(KeyKind::Down, "Backspace", "", Modifiers::default(), false);
-        assert_eq!(g.preview(), None);
+        assert_eq!(g.matching_word(), None);
     }
+}
+#[test]
+fn reveal_on_start_and_shuffle() {
+    let mut g = Game::new(None);
+    g.switch(1);
+    assert!(g.reveal_pending);
+    g.start_reveal(100.);
+    assert!(g.reveal(0, 140.) > 0.);
+    assert_eq!(g.reveal(1, 140.), 0.);
+    assert_eq!(g.reveal(3, 600.), 1.);
+    g.pointer(P::Down, 47., 688., 700.);
+    assert_eq!(g.reveal(3, 760.), 0.);
+    let (x, y) = g.pos(3);
+    g.pointer(P::Down, x, y, 770.);
+    assert_eq!(g.chain, vec![3]);
+    assert_eq!(g.reveal_start, None);
+    g.clear();
+    g.next();
+    assert!(g.reveal_pending);
+    g.motion = false;
+    g.start_reveal(900.);
+    assert_eq!(g.reveal(3, 900.), 1.);
+    g.pointer(P::Down, 47., 688., 950.);
+    assert_eq!(g.reveal(3, 950.), 1.);
+}
+#[test]
+fn no_match_clues_before_hover() {
+    use drawnui::skia::{EncodedImageFormat, IRect, surfaces};
+    let mut g = Game::new(None);
+    g.switch(1);
+    g.motion = false;
+    let mut s = surfaces::raster_n32_premul((440, 780)).unwrap();
+    let mut snapshot = |g: &mut Game| {
+        g.draw(s.canvas(), 440., 780., 2000.);
+        s.image_snapshot_with_bounds(IRect::from_xywh(0, 0, 440, 370))
+            .unwrap()
+            .encode(None, EncodedImageFormat::PNG, 100)
+            .unwrap()
+            .as_bytes()
+            .to_vec()
+    };
+    let initial = snapshot(&mut g);
+    g.chain = vec![2, 1, 0, 3];
+    assert!(initial == snapshot(&mut g));
+    g.drag = Some(g.pos(3));
+    assert!(initial == snapshot(&mut g));
+    g.drag = Some((220., 234.));
+    let hover = snapshot(&mut g);
+    assert!(initial != hover);
+    g.chain.swap(0, 1);
+    assert!(snapshot(&mut g) != hover);
+    g.clear();
+    assert!(snapshot(&mut g) == initial);
 }

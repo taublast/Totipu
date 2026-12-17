@@ -17,6 +17,19 @@ for (const file of ['DrawnUI-LICENSE.txt','fonts/nunito-OFL.txt','fonts/lobster-
 execFileSync(path.join(meta.target_directory,'release',process.platform==='win32'?'totipu.exe':'totipu'),[],
   {env:{...process.env,TOTIPU_ART_DIR:path.resolve('dist')}})
 
+// Icons: favicon.ico wraps the 256 px PNG (PNG-in-ICO), the same PNG is the Apple touch icon.
+const icon = fs.readFileSync('dist/icon.png')
+const ico = Buffer.alloc(22); ico.writeUInt16LE(1,2); ico.writeUInt16LE(1,4); ico.writeUInt16LE(1,10); ico.writeUInt16LE(32,12)
+ico.writeUInt32LE(icon.length,14); ico.writeUInt32LE(22,18)
+fs.writeFileSync('dist/favicon.ico',Buffer.concat([ico,icon]))
+fs.writeFileSync('dist/site.webmanifest',JSON.stringify({name:'Totipu',short_name:'Totipu',start_url:'/',display:'standalone',
+  background_color:'#070b22',theme_color:'#0c1034',icons:[{src:'icon.png',sizes:'256x256',type:'image/png'}]}))
+// Version stamps: a new build gets new script and wasm addresses, so browsers never mix old and new files.
+const hash = file => require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0,10)
+const glue = fs.readFileSync('dist/totipu.js','utf8')
+if (!glue.includes('"totipu.wasm"')) throw Error('wasm name not found in glue')
+fs.writeFileSync('dist/totipu.js',glue.replace('"totipu.wasm"','"totipu.wasm?v='+hash('dist/totipu.wasm')+'"'))
+const v = Object.fromEntries(['totipu.js','drawnui_host.js','start.js','style.css'].map(f=>[f,hash('dist/'+f)]))
 const esc = str => str.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;')
 const routes = pages.map(([lang,name])=>{
   const dir = lang==='en' ? '' : lang.slice(0,2)+'/'
@@ -57,8 +70,11 @@ ${alternates}
 <meta name="twitter:image" content="${esc(image)}">
 <meta name="twitter:image:alt" content="${esc(title)}">
 <meta name="theme-color" content="#0c1034">
-<link rel="icon" href="${prefix}icon.png">
-<link rel="stylesheet" href="${prefix}style.css">
+<link rel="icon" href="${prefix}favicon.ico" sizes="any">
+<link rel="icon" href="${prefix}icon.png" type="image/png">
+<link rel="apple-touch-icon" href="${prefix}icon.png">
+<link rel="manifest" href="${prefix}site.webmanifest">
+<link rel="stylesheet" href="${prefix}style.css?v=${v["style.css"]}">
 <script type="application/ld+json">${JSON.stringify(game).replaceAll('<','\\u003c')}</script>
 </head><body>
 <main>
@@ -73,9 +89,9 @@ ${alternates}
 <section><h1>${esc(title)}</h1><p>${esc(description)}</p><p>${esc(how)}</p>
 <nav>${links}</nav></section>
 </main>
-<script src="${prefix}totipu.js"></script>
-<script src="${prefix}drawnui_host.js"></script>
-<script src="${prefix}start.js"></script>
+<script src="${prefix}totipu.js?v=${v["totipu.js"]}"></script>
+<script src="${prefix}drawnui_host.js?v=${v["drawnui_host.js"]}"></script>
+<script src="${prefix}start.js?v=${v["start.js"]}"></script>
 </body></html>`)
 }
 fs.writeFileSync('dist/sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+

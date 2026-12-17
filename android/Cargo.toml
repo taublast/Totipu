@@ -1,0 +1,23 @@
+[package]
+name = "totipu"
+version = "1.5.2"
+edition = "2024"
+
+[lib]
+path = "../src/main.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+drawnui = "=1.8.7"
+serde_json = "1"
+sys-locale = "0.3"
+ndk = { version = "0.9", features = ["audio"] }
+
+[patch.crates-io]
+winit = { git = "https://github.com/DrawnUi/winit", rev = "9e6a4054669eda1b2e44fac6d98c968a1ed71ed7" }
+android-activity = { git = "https://github.com/DrawnUi/android-activity", rev = "d45520c015edc340c16770c2266d711327ce01f1" }
+
+[workspace]
+[profile.release]
+opt-level = 2
+strip = "debuginfo"

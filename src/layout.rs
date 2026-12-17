@@ -91,6 +91,31 @@ impl Layout {
             horizon,
         }
     }
+    // Keep scenery full bleed. Shift interactive regions and their inverse hit tests together.
+    #[cfg(any(target_os = "android", test))]
+    pub fn inset(w: f32, h: f32, insets: drawnui::Thickness, scale: f32) -> Self {
+        let x = insets.left * scale;
+        let y = insets.top * scale;
+        let mut layout = Self::new(
+            (w - x - insets.right * scale).max(1.),
+            (h - y - insets.bottom * scale).max(1.),
+        );
+        for region in [
+            &mut layout.header,
+            &mut layout.board,
+            &mut layout.wheel,
+            &mut layout.menu,
+        ] {
+            region.origin.0 += x;
+            region.origin.1 += y;
+        }
+        layout.horizon = if layout.wide {
+            layout.horizon + y
+        } else {
+            layout.wheel.screen((220., 429.)).1
+        };
+        layout
+    }
     pub fn gear(self) -> Pt {
         (399. + self.edge, 39.)
     }

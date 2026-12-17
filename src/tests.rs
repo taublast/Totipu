@@ -626,3 +626,35 @@ fn no_match_clues_before_hover() {
     g.clear();
     assert!(snapshot(&mut g) == initial);
 }
+
+#[test]
+fn android_safe_regions() {
+    for (width, height, top, left, bottom) in [
+        (1080., 2408., 40., 0., 48.),
+        (1080., 2408., 26., 0., 0.),
+        (2408., 1080., 0., 26., 0.),
+    ] {
+        let l = Layout::inset(
+            width,
+            height,
+            drawnui::Thickness {
+                left,
+                top,
+                right: 0.,
+                bottom,
+            },
+            3.,
+        );
+        let gear = l.header.screen(l.gear());
+        assert!(gear.1 - 24. * l.header.scale >= top * 3.);
+        for p in [(47., 688.), (393., 688.), (220., 477.), (220., 685.)] {
+            let screen = l.wheel.screen(p);
+            assert!(screen.0 > left * 3. && screen.0 < width);
+            assert!(screen.1 > top * 3. && screen.1 < height - bottom * 3.);
+            assert!(near(l.wheel.local(screen), p, 0.01));
+        }
+        if !l.wide {
+            assert!(l.horizon > l.wheel.screen((220., 421.)).1);
+        }
+    }
+}

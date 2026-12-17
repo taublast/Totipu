@@ -3,7 +3,7 @@
 use browser::system;
 use drawnui::skia::{Data, FontMgr, RuntimeEffect, Typeface};
 use drawnui::{App, Frame, KeyKind, Modifiers, PointerKind as P};
-#[cfg(not(target_os = "emscripten"))]
+#[cfg(not(any(target_os = "emscripten", target_os = "android")))]
 use std::fs;
 use std::path::PathBuf;
 mod art;
@@ -37,7 +37,11 @@ struct Game {
     settings: bool,
     motion: bool,
     tips: bool,
-    mobile_browser: bool,
+    mobile: bool,
+    #[cfg(target_os = "android")]
+    insets: drawnui::Thickness,
+    #[cfg(target_os = "android")]
+    density: f32,
     focus: usize,
     level: usize,
     letters: Vec<char>,
@@ -88,10 +92,14 @@ impl Game {
             settings: false,
             motion: true,
             tips: true,
+            #[cfg(target_os = "android")]
+            insets: Default::default(),
+            #[cfg(target_os = "android")]
+            density: 1.,
             #[cfg(target_os = "emscripten")]
-            mobile_browser: browser::is_mobile(),
+            mobile: browser::is_mobile(),
             #[cfg(not(target_os = "emscripten"))]
-            mobile_browser: false,
+            mobile: cfg!(target_os = "android"),
             focus: 0,
             level: 0,
             letters: vec![],
@@ -121,6 +129,14 @@ impl Game {
         };
         g.restore();
         g
+    }
+    fn option(&self, i: usize) -> Pt {
+        let (x, y) = self.layout.option(i);
+        if self.mobile && i >= 7 {
+            (x, y + if i == 7 { 25. } else { -25. })
+        } else {
+            (x, y)
+        }
     }
     fn load(&mut self, index: usize) {
         self.reveal_pending = true;
@@ -313,7 +329,15 @@ impl Game {
     }
 }
 impl App for Game {
+    #[cfg(target_os = "android")]
+    fn safe_insets(&mut self, insets: drawnui::Thickness) {
+        self.insets = insets;
+    }
     fn frame(&mut self, f: &mut Frame) -> bool {
+        #[cfg(target_os = "android")]
+        {
+            self.density = f.scale;
+        }
         if std::mem::take(&mut self.pending) {
             self.submit(f.time_ms)
         }
@@ -336,7 +360,9 @@ impl App for Game {
                     let q = l.menu.local(screen);
                     let hit =
                         |(a, b): Pt, w: f32, h: f32| (q.0 - a).abs() < w && (q.1 - b).abs() < h;
-                    if let Some(i) = (0..10).find(|&i| hit(l.option(i), 170., 24.)) {
+                    if let Some(i) = (0..10)
+                        .find(|&i| !(self.mobile && i == 8) && hit(self.option(i), 170., 24.))
+                    {
                         self.setting(i)
                     } else if hit(l.back(), 148., 27.) {
                         self.toggle_menu()
@@ -432,6 +458,10 @@ impl App for Game {
         if !matches!(k, KeyKind::Down) {
             return false;
         }
+        if key == "BrowserBack" && self.settings {
+            self.toggle_menu();
+            return true;
+        }
         if key == "F2" {
             self.toggle_menu();
             return true;
@@ -439,8 +469,13 @@ impl App for Game {
         if self.settings {
             match key {
                 "Escape" => self.toggle_menu(),
-                "ArrowUp" => self.focus = (self.focus + 10) % 11,
-                "ArrowDown" | "Tab" => self.focus = (self.focus + 1) % 11,
+                "ArrowUp" | "ArrowDown" | "Tab" => {
+                    let step = if key == "ArrowUp" { 10 } else { 1 };
+                    self.focus = (self.focus + step) % 11;
+                    if self.mobile && self.focus == 8 {
+                        self.focus = (self.focus + step) % 11;
+                    }
+                }
                 "Enter" | "Space" => self.setting(self.focus),
                 _ => return false,
             }
@@ -463,7 +498,7 @@ impl App for Game {
         true
     }
 }
-#[cfg(not(target_os = "emscripten"))]
+#[cfg(not(any(target_os = "emscripten", target_os = "android")))]
 fn save_path(dir: PathBuf) -> PathBuf {
     let base = dir.join("Totipu-v1.save");
     let old = dir.join("Starspell-v1.save");
@@ -480,6 +515,25 @@ fn save_path(dir: PathBuf) -> PathBuf {
     }
     base
 }
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+fn android_main(app: drawnui::AndroidApp) {
+    let folder = app.internal_data_path();
+    if let Some(path) = &folder {
+        let _ = std::fs::create_dir_all(path);
+    }
+    drawnui::set_android_app(app);
+    ANDROID_SAVE.with(|path| path.replace(folder.map(|dir| dir.join("Totipu-v1.save"))));
+    drawnui::run_sized("Totipu", 440., 780., || {
+        Box::new(Game::new(ANDROID_SAVE.with(|path| path.borrow().clone())))
+    });
+}
+#[cfg(target_os = "android")]
+thread_local! {
+    static ANDROID_SAVE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(not(target_os = "android"))]
 fn main() {
     // Keep both licenses in standalone binary as well as source distribution.
     std::hint::black_box((

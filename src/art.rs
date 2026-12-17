@@ -110,7 +110,10 @@ impl Game {
             c.restore();
             return;
         }
+        #[cfg(not(target_os = "android"))]
         let l = Layout::new(w, h);
+        #[cfg(target_os = "android")]
+        let l = Layout::inset(w, h, self.insets, self.density);
         if self.layout != l && self.drag.is_some() {
             self.clear();
         }
@@ -237,7 +240,10 @@ impl Game {
             label(self.tr("Settings"), 220., title_y, 27., WHITE);
             label(self.tr("Language"), 220., title_y + 37., 16., GOLD);
             for i in 0..10 {
-                let (x, y) = l.option(i);
+                if self.mobile && i == 8 {
+                    continue;
+                }
+                let (x, y) = self.option(i);
                 c.save();
                 c.translate((x - 220., 0.));
                 if self.focus == i {
@@ -669,7 +675,7 @@ impl Game {
                 }
                 label(name, x, 736., 14., WHITE)
             }
-            if self.tips && !self.mobile_browser {
+            if self.tips && !self.mobile {
                 label(
                     self.tr("Or type and press Enter"),
                     220.,
@@ -918,7 +924,7 @@ fn shimmer(c: &Canvas, p: Pt, i: usize, ms: f32) {
     }
 }
 
-#[cfg(not(target_os = "emscripten"))]
+#[cfg(not(any(target_os = "emscripten", target_os = "android")))]
 pub fn web_assets(dir: &std::path::Path) {
     use drawnui::skia::{EncodedImageFormat, surfaces};
     let game = Game::new(None);

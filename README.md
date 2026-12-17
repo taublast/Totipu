@@ -4,7 +4,7 @@
 
 Connect letters to fill crossword grids with Totipu, your fluffy puzzle companion. Play 30 levels per language in English, French, Spanish, Portuguese, Serbian (Latin) and Russian.
 
-Built with Rust and DrawnUI 1.8.7 for Windows and browsers. Run `Totipu.exe` for offline play or build from source using instructions below.
+Built with Rust and DrawnUI 1.8.7 for Android, Windows and browsers. Run `Totipu.exe` for offline play or build from source using instructions below.
 
 ## Meet Totipu
 
@@ -31,6 +31,21 @@ Run from folder containing Cargo.toml with Rust MSVC toolchain and Visual Studio
 
 Puzzle data lives in src/puzzles.txt for English and src/<code>.txt for other languages. Each row starts with wheel letters followed by words with three digits after each colon. Digits represent zero-based column, row and direction (1 across, 0 down) within 7 × 7 grid.
 
+
+## Native Android
+
+Totipu runs as ARM64 Rust code in Android GameActivity with DrawnUI rendering, AAudio voice playback and app-private saves. Scenery extends to screen edges. Swipe from edge to reveal system bars. Android Back closes settings.
+
+On Windows, set ANDROID_HOME to Android SDK and JAVA_HOME to JDK 17. Install Android SDK platform 36, platform tools, NDK 26.1.10909125 and Rust toolchain. Run from repository root in PowerShell.
+
+    rustup target add aarch64-linux-android
+    cargo install cargo-ndk
+    ./android.ps1
+    ./android.ps1 -Install -Serial DEVICE_SERIAL
+
+Use `adb devices` for serial number or omit `-Serial DEVICE_SERIAL` when only one device is connected. Use `-Offline` with cached dependencies. Output is `target/android/Totipu.apk` for ARM64 devices running Android 8 or newer. Package ID is `net.drawnui.totipu`. Local builds use Android debug signing key for testing. Store distribution requires release signing.
+
+Android manifest and Gradle project live under `android/`. Android Cargo manifest shares Rust game source with Windows and web, and pins DrawnUI Android patches separately.
 
 ## Browser build and SEO
 

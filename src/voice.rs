@@ -1,5 +1,5 @@
 // Synthesize short nonsense syllables with pitched harmonics and vowel formants.
-#[cfg(any(windows, test, target_os = "emscripten"))]
+#[cfg(any(windows, test, target_os = "emscripten", target_os = "android"))]
 pub fn phrase(kind: usize) -> Vec<u8> {
     let notes = &[
         [(392., 500., 940.), (466., 350., 2350.), (440., 335., 860.)],
@@ -37,7 +37,7 @@ pub fn phrase(kind: usize) -> Vec<u8> {
     wav.extend(pcm);
     wav
 }
-#[cfg(all(windows, not(test)))]
+#[cfg(all(any(windows, target_os = "android"), not(test)))]
 pub fn speak(kind: usize) {
     use std::sync::atomic::{AtomicBool, Ordering};
     static BUSY: AtomicBool = AtomicBool::new(false);
@@ -45,11 +45,15 @@ pub fn speak(kind: usize) {
         return;
     }
     std::thread::spawn(move || {
+        let wav = phrase(kind);
+        #[cfg(target_os = "android")]
+        play_android(&wav[44..]);
+        #[cfg(windows)]
         #[link(name = "winmm")]
         unsafe extern "system" {
             fn PlaySoundW(ptr: *const u8, module: usize, flags: u32) -> i32;
         }
-        let wav = phrase(kind);
+        #[cfg(windows)]
         // Synchronous memory playback keeps buffer alive until Windows returns.
         unsafe {
             PlaySoundW(wav.as_ptr(), 0, 0x0004 | 0x0002);
@@ -57,12 +61,40 @@ pub fn speak(kind: usize) {
         BUSY.store(false, Ordering::Relaxed);
     });
 }
-#[cfg(any(all(not(windows), not(target_os = "emscripten")), test))]
+#[cfg(any(
+    not(any(windows, target_os = "android", target_os = "emscripten")),
+    test
+))]
 pub fn speak(_: usize) {}
 #[cfg(all(target_os = "emscripten", not(test)))]
 pub fn speak(kind: usize) {
     let wav = phrase(kind);
     unsafe { crate::browser::totipu_audio(wav.as_ptr(), wav.len()) }
+}
+#[cfg(all(target_os = "android", not(test)))]
+fn play_android(pcm: &[u8]) {
+    use ndk::audio::{AudioFormat, AudioStreamBuilder};
+    let Ok(builder) = AudioStreamBuilder::new() else {
+        return;
+    };
+    let Ok(stream) = builder
+        .channel_count(1)
+        .format(AudioFormat::PCM_I16)
+        .sample_rate(22050)
+        .open_stream()
+    else {
+        return;
+    };
+    if stream.request_start().is_err() {
+        return;
+    }
+    // One mono frame per two bytes. Append silence to drain queued samples before close.
+    let frames = (pcm.len() / 2) as i32;
+    let silence = [0i16; 4410];
+    unsafe {
+        let _ = stream.write(pcm.as_ptr().cast(), frames, 1_000_000_000);
+        let _ = stream.write(silence.as_ptr().cast(), silence.len() as i32, 500_000_000);
+    }
 }
 #[test]
 fn speech_buffers() {

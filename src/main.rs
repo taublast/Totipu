@@ -560,7 +560,13 @@ fn main() {
     drawnui::run_sized("TOTIPU", 440., 780., || {
         #[cfg(target_os = "emscripten")]
         return Box::new(Game::new(Some("Totipu-v1.save".into())));
-        #[cfg(not(target_os = "emscripten"))]
+        #[cfg(all(not(target_os = "emscripten"), target_os = "ios"))]
+        // iOS has no LOCALAPPDATA, so progress was never saved there. Every app has its own
+        // container; Documents is the folder iOS backs up.
+        return Box::new(Game::new(
+            std::env::var_os("HOME").map(|s| save_path(PathBuf::from(s).join("Documents"))),
+        ));
+        #[cfg(all(not(target_os = "emscripten"), not(target_os = "ios")))]
         Box::new(Game::new(
             std::env::var_os("LOCALAPPDATA").map(|s| save_path(PathBuf::from(s))),
         ))

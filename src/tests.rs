@@ -658,3 +658,32 @@ fn android_safe_regions() {
         }
     }
 }
+
+#[test]
+fn voice_reactions_without_motion() {
+    let mut g = Game::new(None);
+    g.switch(1);
+    g.motion = false;
+    g.say("Hello", 100.);
+    assert_eq!(g.call, voice::Call::Curious);
+    g.say("Hello", 200.);
+    assert_eq!(g.call, voice::Call::Purr);
+    for (i, word) in ["STAR", "ART", "RAT", "SAT"].iter().enumerate() {
+        if g.done() {
+            break;
+        }
+        g.chain = word
+            .chars()
+            .map(|ch| g.letters.iter().position(|&c| c == ch).unwrap())
+            .collect();
+        g.submit(500. + i as f64 * 600.);
+        if i == 0 {
+            assert_eq!(g.call, voice::Call::Chirp);
+        }
+        if i == 1 {
+            assert_eq!(g.call, voice::Call::Hop);
+        }
+    }
+    assert!(g.done());
+    assert_eq!(g.call, voice::Call::Celebrate);
+}

@@ -126,7 +126,7 @@ impl Game {
             9 => {
                 self.voice = !self.voice;
                 if self.voice {
-                    voice::speak(0)
+                    voice::speak(voice::Call::Curious)
                 }
             }
             _ => {

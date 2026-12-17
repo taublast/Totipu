@@ -57,6 +57,7 @@ struct Game {
     layout: Layout,
     voice: bool,
     speech: f64,
+    call: voice::Call,
     msg: String,
     until: f64,
     pending: bool,
@@ -115,6 +116,7 @@ impl Game {
             layout: Layout::new(440., 780.),
             voice: true,
             speech: -5000.,
+            call: voice::Call::Purr,
             msg: String::new(),
             until: 0.,
             pending: false,
@@ -280,15 +282,19 @@ impl Game {
         self.chain.iter().map(|&i| self.letters[i]).collect()
     }
     fn say(&mut self, msg: &str, t: f64) {
+        use voice::Call::*;
         self.speech = t;
+        self.call = if self.done() {
+            Celebrate
+        } else if self.placed_at == t {
+            if self.call == Chirp { Hop } else { Chirp }
+        } else if self.call == Curious {
+            Purr
+        } else {
+            Curious
+        };
         if self.voice {
-            voice::speak(if self.done() {
-                2
-            } else if self.burst == t {
-                1
-            } else {
-                0
-            })
+            voice::speak(self.call);
         }
         self.msg = msg.into();
         self.until = t + 1250.;

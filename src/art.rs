@@ -496,8 +496,8 @@ impl Game {
         }
         c.restore();
         l.wheel.apply(c);
-        let talk = if self.motion && self.voice && (0.0..480.).contains(&(t - self.speech)) {
-            (((t - self.speech) * 0.023).sin().abs()) as f32
+        let talk = if self.motion && self.voice {
+            self.call.mouth((t - self.speech) as f32)
         } else {
             0.
         };

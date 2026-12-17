@@ -221,10 +221,10 @@ impl Game {
                 &paint(col),
             );
         };
-        // Use one center for face and glyph bounds. Shadows never affect alignment.
+        // Lower button captions by one logical pixel for optical alignment.
         let button = |y: f32, w: f32, h: f32, fill: u32, text: &str, size: f32| {
             pill(c, 220., y, w, h, h / 2., fill);
-            label(text, 220., y, size, WHITE);
+            label(text, 220., y + 1., size, WHITE);
         };
         if self.settings {
             l.menu.apply(c);

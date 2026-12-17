@@ -249,7 +249,7 @@ fn button_alignment() {
                     }
                 }
                 assert!(bottom > top);
-                let delta = (top + bottom + 1) as f32 / 2. - y * scale;
+                let delta = (top + bottom + 1) as f32 / 2. - (y + 1.) * scale;
                 assert!(
                     delta.abs() <= 1.5,
                     "lang {lang} mode {mode} scale {scale} offset {delta}"
